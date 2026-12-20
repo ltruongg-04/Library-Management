@@ -15,6 +15,7 @@ type AnalyticsTrendData = {
     borrowed: number[];
     returned: number[];
     overdue: number[];
+    revenue: number[];
 };
 type AnalyticsLibraryStatusData = {
     available: number;
@@ -95,6 +96,7 @@ function createExportPayload(data: AnalyticsExportData) {
             borrowed: data.trend.borrowed[index],
             returned: data.trend.returned[index],
             overdue: data.trend.overdue[index],
+            revenue: data.trend.revenue[index],
         })),
         libraryStatus: {
             available: data.libraryStatus.available,
@@ -125,12 +127,13 @@ function createExportContent(format: AnalyticsExportFormat, data: AnalyticsExpor
         ),
         createCsvSection(
             H.TREND_TITLE,
-            [H.TREND_TIME, H.TREND_BORROWED, H.TREND_RETURNED, H.TREND_OVERDUE],
+            [H.TREND_TIME, H.TREND_BORROWED, H.TREND_RETURNED, H.TREND_OVERDUE, H.TREND_REVENUE],
             data.trend.labels.map((label, index) => [
                 label,
                 String(data.trend.borrowed[index]),
                 String(data.trend.returned[index]),
                 String(data.trend.overdue[index]),
+                String(data.trend.revenue[index]),
             ]),
         ),
         createCsvSection(

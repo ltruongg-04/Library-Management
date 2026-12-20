@@ -11,4 +11,5 @@ public interface BookCopyService {
     List<BookCopyResponse> addCopies(Integer bookId, int quantity);
     BookCopyResponse updateCopy(Integer copyId, BookCopyRequest request);
     void deleteCopy(Integer copyId);
+    BookCopyResponse getCopyByBarcode(String barcode);
 }

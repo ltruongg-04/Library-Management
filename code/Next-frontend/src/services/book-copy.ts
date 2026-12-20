@@ -33,6 +33,18 @@ export const bookCopyService = {
         return result as BookCopy;
     },
 
+    // Tra cứu bản sao theo mã định danh đọc từ nhãn QR
+    async lookupByBarcode(barcode: string): Promise<BookCopy> {
+        const response = await axiosInstance.get<ApiResponse<BookCopy> | BookCopy>(`/api/admin/books/copies/lookup`, {
+            params: { barcode },
+        });
+        const result = response.data;
+        if ("data" in result && result.data !== undefined) {
+            return result.data!;
+        }
+        return result as BookCopy;
+    },
+
     // Xóa bản sao
     async deleteCopy(copyId: number): Promise<void> {
         await axiosInstance.delete(`/api/admin/books/copies/${copyId}`);

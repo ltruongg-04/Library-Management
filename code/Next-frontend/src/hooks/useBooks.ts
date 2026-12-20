@@ -105,7 +105,7 @@ export function useBooks(initialParams?: BookSearchParams) {
 
     const clearFilters = useCallback(() => {
         if (debounceRef.current) clearTimeout(debounceRef.current);
-        setParams({ page: 0, size: 12, sortBy: "newest" });
+        setParams((prev) => ({ page: 0, size: prev.size ?? 12, sortBy: "newest" }));
     }, []);
 
     const refresh = useCallback(() => fetchBooks(params), [fetchBooks, params]);

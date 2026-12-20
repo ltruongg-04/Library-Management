@@ -1,6 +1,7 @@
 package library.service.impl;
 
 import library.common.exception.CustomBusinessException;
+import library.common.utils.CopyCodeUtil;
 import library.dto.admin.AdminCreateStockReceiptRequest;
 import library.dto.admin.AdminStockReceiptDetailDto;
 import library.dto.admin.AdminStockReceiptDto;
@@ -62,7 +63,8 @@ public class AdminStockReceiptServiceImpl implements AdminStockReceiptService {
         StockReceiptEntity savedReceipt = stockReceiptRepository.save(receipt);
         
         BigDecimal totalAmount = BigDecimal.ZERO;
-        
+        java.util.Set<String> issuedBarcodes = new java.util.HashSet<>();
+
         for (AdminCreateStockReceiptRequest.DetailRequest detailReq : request.getDetails()) {
             BookEntity book = bookRepository.findById(detailReq.getBookId())
                     .orElseThrow(() -> new CustomBusinessException("Không tìm thấy sách ID: " + detailReq.getBookId(), HttpStatus.NOT_FOUND));
@@ -82,9 +84,9 @@ public class AdminStockReceiptServiceImpl implements AdminStockReceiptService {
             // Book quantity and availableQuantity are calculated by @Formula based on BookCopies,
             // so we don't need to manually update them here.
             
-            // Generate BookCopies
+            // QT-02: bản sao nhập kho dùng cùng cấu trúc mã B{mã sách}-XXXXXX và cùng cơ chế kiểm tra trùng như khi thêm bản sao
             for (int i = 0; i < detailReq.getQuantity(); i++) {
-                String barcode = "BC-" + book.getId() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+                String barcode = CopyCodeUtil.generateUnique(book.getId(), bookCopyRepository::existsByBarcode, issuedBarcodes);
                 BookCopyEntity copy = BookCopyEntity.builder()
                         .book(book)
                         .barcode(barcode)

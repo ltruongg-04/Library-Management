@@ -9,7 +9,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "book_visits")
+@Table(name = "book_visits",
+    indexes = {
+        @Index(name = "idx_book_visits_date", columnList = "visit_date"),
+        @Index(name = "idx_book_visits_book", columnList = "book_id")
+    })
 @Getter
 @Setter
 @NoArgsConstructor

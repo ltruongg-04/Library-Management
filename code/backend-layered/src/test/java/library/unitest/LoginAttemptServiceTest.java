@@ -6,6 +6,7 @@ import library.service.LoginAttemptService;
 import library.service.SystemLogService;
 import library.service.impl.LoginAttemptServiceImpl;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -61,6 +62,7 @@ class LoginAttemptServiceTest {
     }
 
     @Test
+    @DisplayName("TC-02: Sai mật khẩu 5 lần liên tiếp thì tài khoản bị khóa 15 phút")
     void accountIsLockedAfterMaxFailedAttempts() {
         Integer userId = createUser(0, null);
 

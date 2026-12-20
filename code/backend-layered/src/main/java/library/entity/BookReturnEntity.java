@@ -10,6 +10,8 @@ import java.util.List;
 
 @Entity
 @Table(name = "book_returns")
+@org.hibernate.annotations.Check(name = "chk_book_returns_1", constraints = "overdue_days IS NULL OR overdue_days >= 0")
+@org.hibernate.annotations.Check(name = "chk_book_returns_2", constraints = "total_fine_amount IS NULL OR total_fine_amount >= 0")
 @Getter
 @Setter
 @NoArgsConstructor

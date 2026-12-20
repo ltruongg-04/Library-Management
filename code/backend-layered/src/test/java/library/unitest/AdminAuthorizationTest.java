@@ -17,7 +17,7 @@ import library.controller.admin.AdminPolicyController;
 import library.controller.admin.AdminRoleController;
 import library.controller.pub.PublicSupportController;
 import library.controller.user.EbookController;
-import library.repository.SupportRequestRepository;
+import library.service.SupportRequestService;
 import library.repository.UserRepository;
 import library.service.AdminBorrowService;
 import library.service.AdminRoleService;
@@ -30,6 +30,7 @@ import library.service.FeeCalculatorService;
 import library.service.FileStorageService;
 import library.service.RateLimitService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -113,7 +114,7 @@ class AdminAuthorizationTest {
     @MockitoBean
     private FileStorageService fileStorageService;
     @MockitoBean
-    private SupportRequestRepository supportRequestRepository;
+    private SupportRequestService supportRequestService;
 
     @BeforeEach
     void allowAllRequestsThroughRateLimit() {
@@ -135,6 +136,7 @@ class AdminAuthorizationTest {
             "GET,/api/admin/books/1/copies",
             "POST,/api/files/upload-url"
     })
+    @DisplayName("TC-03: Không có token hoặc vai trò Độc giả gọi API quản trị bị từ chối")
     void customerAndAnonymousAreDeniedOnAdminEndpoints(String method, String path) throws Exception {
         mockMvc.perform(request(method, path)).andExpect(status().isUnauthorized());
         mockMvc.perform(request(method, path).with(customer())).andExpect(status().isForbidden());
@@ -166,6 +168,7 @@ class AdminAuthorizationTest {
             "DELETE,/api/admin/authors/1",
             "DELETE,/api/admin/categories/1"
     })
+    @DisplayName("TC-04: Thủ thư chưa được cấp quyền chi tiết không được thao tác ghi")
     void librarianWithoutGrantedPermissionCannotWrite(String method, String path) throws Exception {
         mockMvc.perform(request(method, path).with(librarian())).andExpect(status().isForbidden());
     }
@@ -177,6 +180,7 @@ class AdminAuthorizationTest {
             "DELETE,/api/admin/categories/1,books.edit-book",
             "PUT,/api/admin/policies/active,settings.manage"
     })
+    @DisplayName("TC-04: Thủ thư được cấp quyền chi tiết thì được thao tác ghi")
     void librarianWithGrantedPermissionCanWrite(String method, String path, String permission) throws Exception {
         assertNotDenied(request(method, path).with(librarian(permission)));
     }

@@ -199,6 +199,35 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     @Async
+    public void sendDueSoonReminderEmail(String toEmail, String fullName, String orderCode, List<String> bookList, LocalDate dueDate, String finePerDay) {
+        if (this.resend == null) return;
+        try {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            Context context = new Context();
+            context.setVariable("fullName", fullName);
+            context.setVariable("orderCode", orderCode);
+            context.setVariable("bookList", bookList);
+            context.setVariable("dueDate", dueDate != null ? dueDate.format(formatter) : "Chưa cập nhật");
+            context.setVariable("finePerDay", finePerDay);
+
+            String htmlContent = templateEngine.process("email/due-soon-reminder", context);
+
+            CreateEmailOptions sendEmailRequest = CreateEmailOptions.builder()
+                    .from(senderEmail)
+                    .to(toEmail)
+                    .subject("Nhắc nhở: Sách sắp đến hạn trả - " + orderCode)
+                    .html(htmlContent)
+                    .build();
+
+            resend.emails().send(sendEmailRequest);
+            log.info("Successfully sent due-soon reminder email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("Failed to send due-soon email to {}", toEmail, e);
+        }
+    }
+
+    @Override
+    @Async
     public void sendPaymentSuccessEmail(String toEmail, String fullName, String orderCode, String amount, String transactionId, String payDate) {
         if (this.resend == null) return;
         try {

@@ -69,6 +69,9 @@ public class VnPayCallbackServiceImpl implements VnPayCallbackService {
         if (!isAmountMatched(payment, params.get("vnp_Amount"))) {
             log.error("VNPay callback: Amount mismatch for txnRef={}, expected={}, received={}",
                     txnRef, payment.getAmount(), params.get("vnp_Amount"));
+            // Bảng 2.26, luồng 6a: từ chối cập nhật giao dịch và ghi nhận để đối soát
+            logReconciliationNeeded(payment, "số tiền VNPay báo về (vnp_Amount=" + params.get("vnp_Amount")
+                    + ") không khớp số tiền giao dịch " + payment.getAmount());
             return Result.AMOUNT_MISMATCH;
         }
 
@@ -108,8 +111,7 @@ public class VnPayCallbackServiceImpl implements VnPayCallbackService {
         BorrowOrderEntity order = payment.getBorrowOrder();
         String orderCode = order.getOrderCode();
 
-        payment.setPaymentStatus(PaymentStatus.SUCCESS);
-        payment.setPaymentDate(LocalDateTime.now());
+        payment.markSuccess();
         paymentRepository.save(payment);
 
         systemLogService.logAction(findCustomerUser(order), SystemLogConstants.ACTION_VNPAY_IPN,
@@ -148,8 +150,7 @@ public class VnPayCallbackServiceImpl implements VnPayCallbackService {
         BorrowOrderEntity order = payment.getBorrowOrder();
         String orderCode = order.getOrderCode();
 
-        payment.setPaymentStatus(PaymentStatus.FAILED);
-        payment.setPaymentDate(LocalDateTime.now());
+        payment.markFailed();
         paymentRepository.save(payment);
 
         systemLogService.logAction(findCustomerUser(order), SystemLogConstants.ACTION_VNPAY_FAIL,
@@ -164,16 +165,16 @@ public class VnPayCallbackServiceImpl implements VnPayCallbackService {
     }
 
     private void cancelOrderAndReleaseCopies(BorrowOrderEntity order) {
-        order.setStatus(BorrowOrderStatus.CANCELLED);
+        order.cancel();
         borrowOrderRepository.save(order);
 
         order.getOrderDetails().forEach(detail -> {
-            detail.setStatus(BorrowOrderDetailStatus.CANCELLED);
+            detail.cancel();
             borrowOrderDetailRepository.save(detail);
 
             BookCopyEntity bookCopy = detail.getBookCopy();
-            if (bookCopy != null && bookCopy.getStatus() == BookCopyStatus.MAINTENANCE) {
-                bookCopy.setStatus(BookCopyStatus.AVAILABLE);
+            if (bookCopy != null && bookCopy.getStatus() == BookCopyStatus.ON_HOLD) {
+                bookCopy.release();
                 bookCopyRepository.save(bookCopy);
             }
         });
@@ -186,9 +187,10 @@ public class VnPayCallbackServiceImpl implements VnPayCallbackService {
     }
 
     private void logReconciliationNeeded(PaymentEntity payment, String reason) {
-        String orderCode = payment.getBorrowOrder().getOrderCode();
+        BorrowOrderEntity order = payment.getBorrowOrder();
+        String orderCode = order != null ? order.getOrderCode() : payment.getTransactionCode();
         log.error("VNPay: Money received but cannot be applied, orderCode={}, reason={}", orderCode, reason);
-        systemLogService.logAction(findCustomerUser(payment.getBorrowOrder()), SystemLogConstants.ACTION_VNPAY_IPN,
+        systemLogService.logAction(order != null ? findCustomerUser(order) : null, SystemLogConstants.ACTION_VNPAY_IPN,
                 String.format(SystemLogConstants.DETAIL_VNPAY_RECONCILE, orderCode, reason), SystemLogConstants.STATUS_FAILED);
     }
 

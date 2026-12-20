@@ -5,10 +5,8 @@ import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { getSession } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
 import { BaseButton } from "@/components/base/base-button";
 import { BaseInput } from "@/components/base/base-input";
-import { AppleIcon } from "@/components/icons/apple-icon";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { UI_TEXT } from "@/constants/ui-text";
 import { API_ERRORS } from "@/constants/ui-text/shared/api";
@@ -199,7 +197,7 @@ export function LoginForm() {
             </div>
 
             {/* Social logins */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4">
                 <button
                     id="btn-login-google"
                     type="button"
@@ -209,15 +207,6 @@ export function LoginForm() {
                 >
                     {isGoogleLoading ? <Loader2 size={16} className="animate-spin" /> : <GoogleIcon />}
                     {UI_TEXT.AUTH.LOGIN.GOOGLE_BTN}
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => toast.info(UI_TEXT.AUTH.LOGIN.APPLE_COMING_SOON)}
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded border border-outline-variant bg-surface-container-lowest text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
-                >
-                    <AppleIcon />
-                    {UI_TEXT.AUTH.LOGIN.APPLE_BTN}
                 </button>
             </div>
 

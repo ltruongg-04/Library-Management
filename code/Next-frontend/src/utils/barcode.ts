@@ -90,3 +90,40 @@ export function isValidIsbnLength(isbn: string): boolean {
     const cleaned = cleanIsbnString(isbn);
     return cleaned.length === 10 || cleaned.length === 13;
 }
+
+/**
+ * Chuẩn hóa nội dung đọc được từ nhãn QR của bản sao sách (cuốn sách vật lý).
+ * Nội dung QR chỉ là mã định danh bản sao (ví dụ: B12-3F9A1C), nên chỉ cần bỏ
+ * khoảng trắng và đưa về chữ hoa. Máy chủ cũng chuẩn hóa lại một lần nữa.
+ */
+export function normalizeCopyCode(rawText: string): string {
+    return (rawText || "").replace(/\s+/g, "").toUpperCase();
+}
+
+/** Mã bản sao sách: B{mã đầu sách}-{6 ký tự chữ in hoa hoặc chữ số}, ví dụ B12-A3F9C1 (Bảng 3.34). */
+export const COPY_CODE_PATTERN = /^B\d+-[A-Z0-9]{6}$/;
+
+/** Mã thẻ thư viện: LIB-{năm cấp}-{mã độc giả}, ví dụ LIB-2026-00015 (Bảng 3.34). */
+export const LIBRARY_CARD_PATTERN = /^LIB-\d{4}-\d{5,}$/;
+
+export type ScannedCodeKind = "copy" | "card" | "invalid";
+
+/**
+ * Phân loại mã đã chuẩn hóa theo tiền tố và định dạng. Dùng để phản hồi ngay trên giao diện,
+ * không gửi lên máy chủ những mã chắc chắn sai, và phát hiện quét nhầm thẻ vào ô quét sách.
+ */
+export function classifyScannedCode(code: string): ScannedCodeKind {
+    if (COPY_CODE_PATTERN.test(code)) return "copy";
+    if (LIBRARY_CARD_PATTERN.test(code)) return "card";
+    return "invalid";
+}
+
+/**
+ * Kiểm tra mã quét vào ô nhận mã cuốn sách. Trả về thông báo lỗi nếu mã không phải mã bản sao,
+ * hoặc null nếu hợp lệ để gửi lên máy chủ.
+ */
+export function copyCodeError(code: string, messages: { invalid: string; cardInCopyField: string }): string | null {
+    const kind = classifyScannedCode(code);
+    if (kind === "copy") return null;
+    return (kind === "card" ? messages.cardInCopyField : messages.invalid) + code;
+}

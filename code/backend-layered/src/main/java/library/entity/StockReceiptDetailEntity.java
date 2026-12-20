@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 
 @Entity
 @Table(name = "stock_receipt_details")
+@org.hibernate.annotations.Check(name = "chk_stock_receipt_details_1", constraints = "quantity > 0")
+@org.hibernate.annotations.Check(name = "chk_stock_receipt_details_2", constraints = "unit_price IS NULL OR unit_price >= 0")
 @Getter
 @Setter
 @NoArgsConstructor

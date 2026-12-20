@@ -133,6 +133,7 @@ class GuestBorrowCustomerProtectionTest {
         book.setId(BOOK_ID);
         when(bookRepository.findById(BOOK_ID)).thenReturn(Optional.of(book));
         when(feeCalculatorService.calculateRentalFee(any(), any(), eq(1))).thenReturn(BigDecimal.ONE);
+        when(feeCalculatorService.getActivePolicy()).thenReturn(library.entity.BorrowingPolicyEntity.builder().maxBooks(5).build());
         BookCopyEntity copy = BookCopyEntity.builder().book(book).status(BookCopyStatus.AVAILABLE).build();
         when(bookCopyRepository.findFirstByBookIdAndStatus(BOOK_ID, BookCopyStatus.AVAILABLE)).thenReturn(copy);
         when(bookCopyRepository.save(any())).thenAnswer(call -> call.getArgument(0));

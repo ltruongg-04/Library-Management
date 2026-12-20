@@ -71,6 +71,13 @@ public class AdminBorrowController {
         return ResponseEntity.ok(ApiResponse.success("Xác nhận giao sách thành công", null));
     }
 
+    @GetMapping("/lookup-by-copy")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<ApiResponse<library.dto.admin.CopyBorrowLookupDto>> lookupByCopy(@RequestParam String barcode) {
+        library.dto.admin.CopyBorrowLookupDto result = adminBorrowService.findActiveOrderByCopyBarcode(barcode);
+        return ResponseEntity.ok(ApiResponse.success("Tìm thấy phiếu mượn chứa bản sao", result));
+    }
+
     @GetMapping("/{orderCode}")
     @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<ApiResponse<library.dto.admin.AdminBorrowOrderDetailDto>> getBorrowOrderDetail(@PathVariable String orderCode) {

@@ -11,6 +11,13 @@ export interface BorrowHistoryResponseDto {
     status: "borrowed" | "returned" | "overdue" | "pending" | "ready" | "cancelled" | "pending_renewal";
     extensionCount: number;
     imgSrc: string | null;
+    /** Các trường bổ sung (back-end mới); có thể thiếu nếu back-end chưa khởi động lại */
+    orderDate?: string;
+    pickupDate?: string | null;
+    bookCount?: number;
+    bookTitles?: string[];
+    coverImages?: string[];
+    lateFeeAmount?: number;
 }
 
 export interface BookItemDto {
@@ -18,6 +25,13 @@ export interface BookItemDto {
     author: string;
     status: string;
     imgSrc: string;
+    bookId?: number | null;
+    barcode?: string | null;
+}
+
+export interface LoanExtensionItemDto {
+    approvedDate: string | null;
+    newDueDate: string | null;
 }
 
 export interface BorrowOrderDetailResponseDto {
@@ -41,6 +55,13 @@ export interface BorrowOrderDetailResponseDto {
     overdueDays: number;
     extensionCount: number;
     books: BookItemDto[];
+    orderDate?: string | null;
+    pickupDate?: string | null;
+    pickedUpDate?: string | null;
+    dueDateIso?: string | null;
+    extensions?: LoanExtensionItemDto[];
+    maxExtensions?: number | null;
+    returnFine?: string | null;
 }
 
 export interface UserBorrowHistoryItem {

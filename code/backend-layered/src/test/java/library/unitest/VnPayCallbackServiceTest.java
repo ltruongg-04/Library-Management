@@ -27,6 +27,7 @@ import library.service.VnPayCallbackService;
 import library.service.VnPayCallbackService.Result;
 import library.service.impl.VnPayCallbackServiceImpl;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -120,6 +121,7 @@ class VnPayCallbackServiceTest {
     }
 
     @Test
+    @DisplayName("TC-34: VNPay gửi thông báo thanh toán thành công nhiều lần: chỉ ghi nhận một lần")
     void repeatedCallbackIsProcessedOnlyOnce() {
         PaymentEntity payment = createPayment(PaymentType.DEPOSIT, BorrowOrderStatus.PENDING);
 
@@ -131,6 +133,7 @@ class VnPayCallbackServiceTest {
     }
 
     @Test
+    @DisplayName("TC-34: Hai thông báo thanh toán thành công đến đồng thời: chỉ ghi nhận một lần")
     void concurrentCallbacksAreProcessedOnlyOnce() throws Exception {
         PaymentEntity payment = createPayment(PaymentType.DEPOSIT, BorrowOrderStatus.PENDING);
         doAnswer(call -> {
@@ -173,6 +176,7 @@ class VnPayCallbackServiceTest {
     }
 
     @Test
+    @DisplayName("Số tiền VNPay báo về không khớp: không cập nhật giao dịch và ghi nhật ký để đối soát")
     void amountMismatchChangesNothing() {
         PaymentEntity payment = createPayment(PaymentType.DEPOSIT, BorrowOrderStatus.PENDING);
 
@@ -182,6 +186,9 @@ class VnPayCallbackServiceTest {
         assertThat(result).isEqualTo(Result.AMOUNT_MISMATCH);
         assertThat(reloadStatus(payment)).isEqualTo(PaymentStatus.PENDING);
         verify(adminBorrowService, never()).approveBorrow(anyString());
+        verify(systemLogService).logAction(any(), eq(library.common.constant.SystemLogConstants.ACTION_VNPAY_IPN),
+                org.mockito.ArgumentMatchers.contains("không khớp"),
+                eq(library.common.constant.SystemLogConstants.STATUS_FAILED));
     }
 
     @Test
@@ -223,6 +230,7 @@ class VnPayCallbackServiceTest {
     }
 
     @Test
+    @DisplayName("TC-33: Thanh toán VNPay thất bại: không ghi nhận đã thanh toán, hủy phiếu và trả bản sao về Sẵn sàng")
     void failedPaymentCancelsOrderAndReleasesCopy() {
         PaymentEntity payment = createPayment(PaymentType.DEPOSIT, BorrowOrderStatus.PENDING);
         BookCopyEntity copy = createDetailWithCopy(payment.getBorrowOrder());
@@ -238,6 +246,7 @@ class VnPayCallbackServiceTest {
     }
 
     @Test
+    @DisplayName("TC-33: Mã phản hồi thành công nhưng trạng thái giao dịch thất bại: không ghi nhận đã thanh toán")
     void successResponseWithFailedTransactionStatusIsNotTreatedAsPaid() {
         PaymentEntity payment = createPayment(PaymentType.DEPOSIT, BorrowOrderStatus.PENDING);
 
@@ -299,7 +308,7 @@ class VnPayCallbackServiceTest {
         BookCopyEntity copy = bookCopyRepository.save(BookCopyEntity.builder()
                 .book(book)
                 .barcode(UUID.randomUUID().toString())
-                .status(BookCopyStatus.MAINTENANCE)
+                .status(BookCopyStatus.ON_HOLD)
                 .build());
         borrowOrderDetailRepository.save(BorrowOrderDetailEntity.builder()
                 .borrowOrder(order)

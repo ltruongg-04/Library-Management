@@ -7,11 +7,11 @@ import { useParams } from "next/navigation";
 import AdminBreadcrumb from "@/components/features/admin/AdminBreadcrumb";
 import { MonthRangeControls, monthToAbsoluteIndex, normalizeMonthRange } from "@/components/features/admin/analytics/AnalyticsMonthControls";
 import {
-    AiInsights,
     BorrowingTrend,
     LibraryStatus,
     MostBorrowedBooks,
     RecentActivities,
+    RevenueTrend,
     TopCategories,
 } from "@/components/features/admin/analytics/AnalyticsSections";
 import { getCurrentMonthRange } from "@/constants/admin/analytics";
@@ -125,7 +125,8 @@ function DashboardSkeleton() {
 
 function AttentionPanel({ stats, portal }: { stats: DashboardStats; portal: string }) {
     const text = UI_TEXT.ADMIN_PAGES.DASHBOARD;
-    const availabilityRate = Math.round((stats.totalAvailableBooks / Math.max(stats.totalBooks, 1)) * 100);
+    // Tỷ lệ bản sao sẵn sàng trên tổng số bản sao (không chia cho số đầu sách)
+    const availabilityRate = Math.round((stats.totalAvailableBooks / Math.max(stats.totalCopies ?? 0, 1)) * 100);
     const items = [
         { label: text.ATTENTION_PENDING, value: stats.pendingApprovals, href: `/${portal}/luot-muon`, tone: "text-warning-700 dark:text-warning-300" },
         { label: text.ATTENTION_OVERDUE, value: stats.overdueBooks, href: `/${portal}/luot-muon`, tone: "text-error-600 dark:text-error-300" },
@@ -159,17 +160,20 @@ function AttentionPanel({ stats, portal }: { stats: DashboardStats; portal: stri
 }
 
 function buildDashboardAnalytics(stats: DashboardStats): AnalyticsData {
-    const totalCopies = stats.totalBooks;
-    const available = stats.totalAvailableBooks;
+    const counts = stats.copyStatusCounts || {};
+    const count = (status: string) => counts[status] ?? 0;
+    const totalCopies = stats.totalCopies ?? 0;
+    const percent = (value: number) => (totalCopies > 0 ? Math.round((value / totalCopies) * 100) : 0);
     const maxCategoryValue = Math.max(1, ...(stats.categories || []).map((category) => category.value));
 
     return {
         statCards: [],
+        // Tỷ lệ bản sao theo trạng thái Bảng 2.9
         libraryStatus: {
-            available: available > 0 ? Math.round((available / Math.max(totalCopies, 1)) * 100) : 0,
-            borrowing: totalCopies > 0 ? Math.round(((totalCopies - available) / totalCopies) * 100) : 0,
-            reserved: 0,
-            maintenance: 0,
+            available: percent(count("AVAILABLE")),
+            borrowing: percent(count("BORROWED")),
+            reserved: percent(count("ON_HOLD") + count("RESERVED")),
+            maintenance: percent(count("DAMAGED") + count("LOST")),
         },
         categories: (stats.categories || []).map((category, index) => ({
             label: category.label,
@@ -189,11 +193,6 @@ function buildDashboardAnalytics(stats: DashboardStats): AnalyticsData {
             time: activity.createdAt,
             color: ACTIVITY_COLORS[index % ACTIVITY_COLORS.length],
         })),
-        insights: {
-            borrowChange: `${stats.booksBorrowedToday} đơn hôm nay`,
-            category: stats.categories?.[0]?.label || "—",
-            traffic: stats.borrowedBooks?.[0]?.title || "—",
-        },
     };
 }
 
@@ -214,6 +213,7 @@ function buildTrendDataFromStats(monthRange: MonthRangeSelection, stats: Dashboa
         borrowed: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.borrowed ?? 0),
         returned: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.returned ?? 0),
         overdue: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.overdue ?? 0),
+        revenue: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.revenue ?? 0),
     };
 }
 
@@ -350,7 +350,7 @@ export default function DashboardPageContent() {
                                     <RecentActivities activities={analyticsData.recentActivities} />
                                 </section>
 
-                                <AiInsights insights={analyticsData.insights} />
+                                {trendData ? <RevenueTrend labels={trendData.labels} revenue={trendData.revenue} /> : null}
                             </>
                         ) : null}
                     </>

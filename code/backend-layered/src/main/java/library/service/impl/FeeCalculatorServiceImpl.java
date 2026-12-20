@@ -107,6 +107,7 @@ public class FeeCalculatorServiceImpl implements FeeCalculatorService {
             policy.setMaxExtensions(dto.getMaxExtensions());
         }
 
+        library.service.impl.helper.BorrowingPolicyValidator.validate(policy);
         BorrowingPolicyEntity saved = borrowingPolicyRepository.save(policy);
         cacheInvalidationService.evictPolicyCaches();
 

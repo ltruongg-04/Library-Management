@@ -1,16 +1,37 @@
 "use client";
+import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { BaseButton } from "@/components/base/base-button";
 import { MaterialIcon } from "@/components/base/material-icon";
 import { UI_TEXT } from "@/constants/ui-text";
 import { useAuth } from "@/providers/auth";
+import { getMyLibraryCard } from "@/services/library-card";
 
 export default function LibraryCard() {
     const { user } = useAuth();
-    if (!user) return null;
+    // Mã thẻ do máy chủ cấp (customers.library_card_no); nội dung QR chính là mã này
+    const [cardNumber, setCardNumber] = useState<string | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
 
-    // Simulate a library card number based on user ID or email
-    const cardNumber = `LIB-${new Date().getFullYear()}-${user.id ? user.id.toString().padStart(5, "0") : "00000"}`;
+    useEffect(() => {
+        if (!user) return;
+        let active = true;
+        getMyLibraryCard()
+            .then((res) => {
+                if (!active) return;
+                if (res.success && res.data?.libraryCardNo) setCardNumber(res.data.libraryCardNo);
+                else setLoadFailed(true);
+            })
+            .catch(() => active && setLoadFailed(true));
+        return () => {
+            active = false;
+        };
+    }, [user]);
+
+    if (!user || loadFailed) return null;
+    if (!cardNumber) {
+        return <div className="mt-8 h-48 animate-pulse rounded-xl bg-surface-container-low dark:bg-slate-900" />;
+    }
 
     const handleDownload = () => {
         const svg = document.getElementById("library-card-qr");

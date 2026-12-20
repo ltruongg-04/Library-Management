@@ -44,15 +44,10 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
         PaymentEntity payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new CustomBusinessException("Không tìm thấy giao dịch", HttpStatus.NOT_FOUND));
 
-        if (payment.getPaymentStatus() != PaymentStatus.SUCCESS) {
-            throw new CustomBusinessException("Chỉ có thể hoàn tiền các giao dịch đã thanh toán", HttpStatus.BAD_REQUEST);
-        }
-
         UserEntity user = userRepository.findByEmail(username)
                 .orElseThrow(() -> new CustomBusinessException("Không tìm thấy user", HttpStatus.UNAUTHORIZED));
 
-        payment.setPaymentStatus(PaymentStatus.REFUNDED);
-        payment.setProcessedBy(user.getId());
+        payment.markRefunded(user.getId());
         
         return mapToDto(paymentRepository.save(payment));
     }

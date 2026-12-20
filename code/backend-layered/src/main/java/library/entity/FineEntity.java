@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "fines")
+@org.hibernate.annotations.Check(name = "chk_fines_1", constraints = "amount >= 0")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -32,6 +33,7 @@ public class FineEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("'UNPAID'")
     private FineStatus status;
 
     @CreationTimestamp
@@ -44,4 +46,14 @@ public class FineEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "processed_by")
     private AssistantEntity processedBy;
+
+    public boolean isPaid() {
+        return status == FineStatus.PAID;
+    }
+
+    /** Ghi nhận đã nộp phạt. */
+    public void markPaid() {
+        status = FineStatus.PAID;
+        paidAt = LocalDateTime.now();
+    }
 }

@@ -291,8 +291,8 @@ export default function RenewBookPage() {
             <SuccessModal
                 isOpen={isSuccessModalOpen}
                 onClose={handleCloseModal}
-                title="Gia hạn thành công"
-                message={`Yêu cầu gia hạn sách "${book.title}" thêm ${selectedDuration} ngày đã được gửi thành công.`}
+                title="Đã gửi yêu cầu gia hạn"
+                message={`Yêu cầu gia hạn sách "${book.title}" thêm ${selectedDuration} ngày đã được gửi. Thủ thư sẽ xét duyệt và hệ thống sẽ thông báo kết quả cho bạn.`}
             />
         </div>
     );

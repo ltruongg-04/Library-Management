@@ -15,7 +15,7 @@
         <ul>
             <li th:each="book : ${bookList}" th:text="${book}">Tên sách</li>
         </ul>
-        <p><strong>Phí phạt trễ hạn dự kiến:</strong> <span th:text="${finePerDay}"></span> VNĐ / ngày</p>
+        <p><strong>Phí phạt trễ hạn dự kiến:</strong> <span th:text="${finePerDay}"></span> VNĐ / cuốn / ngày</p>
     </div>
 
     <p>Vui lòng mang sách đến trả tại thư viện trong thời gian sớm nhất để tránh phát sinh thêm phí phạt.</p>

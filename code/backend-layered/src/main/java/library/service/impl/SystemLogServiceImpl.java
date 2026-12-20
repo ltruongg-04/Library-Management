@@ -87,4 +87,20 @@ public class SystemLogServiceImpl implements SystemLogService {
             log.error("Failed to save system log", e);
         }
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<library.dto.SystemLogDTO> getSystemLogs(org.springframework.data.domain.Pageable pageable) {
+        return systemLogRepository.findAllByOrderByCreatedAtDesc(pageable).map(entry -> library.dto.SystemLogDTO.builder()
+                .id(entry.getId())
+                .userId(entry.getUser() != null ? entry.getUser().getId() : null)
+                .userEmail(entry.getUser() != null ? entry.getUser().getEmail() : null)
+                .userFullName(entry.getUser() != null ? entry.getUser().getFullName() : null)
+                .action(entry.getAction())
+                .details(entry.getDetails())
+                .ipAddress(entry.getIpAddress())
+                .status(entry.getStatus() != null ? entry.getStatus() : library.common.constant.SystemLogConstants.STATUS_SUCCESS)
+                .createdAt(entry.getCreatedAt())
+                .build());
+    }
 }

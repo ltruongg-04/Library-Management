@@ -90,6 +90,7 @@ public class AdminSettingsServiceImpl implements AdminSettingsService {
             if (policy.getLostBookMultiplier() == null) {
                 policy.setLostBookMultiplier(new BigDecimal("2.0"));
             }
+            library.service.impl.helper.BorrowingPolicyValidator.validate(policy);
             borrowingPolicyRepository.save(policy);
         }
 

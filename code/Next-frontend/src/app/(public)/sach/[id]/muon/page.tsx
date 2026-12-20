@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/components/base/material-icon";
@@ -13,6 +13,7 @@ import { UI_TEXT } from "@/constants/ui-text";
 import { useBookDetail } from "@/hooks/useBooks";
 import { useAuth } from "@/providers/auth";
 import { createBorrowRequest, createGuestBorrowRequest } from "@/services/borrow";
+import { reservationService } from "@/services/reservation";
 
 export default function BorrowPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -34,7 +35,28 @@ export default function BorrowPage({ params }: { params: { id: string } }) {
     const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
     const [captchaKey, setCaptchaKey] = useState<number>(0);
 
-    // Allow both authenticated and unauthenticated users
+    // QT-04: đầu sách hết bản Sẵn sàng nhưng độc giả đang được giữ chỗ thì vẫn được đặt mượn bản sao giữ cho mình
+    const [isHoldingForUser, setIsHoldingForUser] = useState<boolean | null>(null);
+    const outOfStock = !!book && book.availableQuantity <= 0;
+
+    useEffect(() => {
+        if (!outOfStock || !isAuthenticated || !book) {
+            setIsHoldingForUser(false);
+            return;
+        }
+        let cancelled = false;
+        reservationService
+            .getMyReservations(0, 100)
+            .then((res) => {
+                if (!cancelled) setIsHoldingForUser(res.content.some((r) => r.bookId === book.id && r.status === "NOTIFIED"));
+            })
+            .catch(() => {
+                if (!cancelled) setIsHoldingForUser(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [outOfStock, isAuthenticated, book]);
 
     const handleSubmit = async () => {
         if (!pickupDate || !returnDate) {
@@ -96,7 +118,7 @@ export default function BorrowPage({ params }: { params: { id: string } }) {
         }
     };
 
-    if (loading || isAuthenticated === undefined) {
+    if (loading || isAuthenticated === undefined || (outOfStock && isHoldingForUser === null)) {
         return (
             <main className="mx-auto w-full max-w-container-max px-6 py-12">
                 <div className="mb-6">
@@ -142,7 +164,7 @@ export default function BorrowPage({ params }: { params: { id: string } }) {
         );
     }
 
-    if (book.availableQuantity <= 0) {
+    if (outOfStock && !isHoldingForUser) {
         return (
             <div className="mx-auto flex w-full max-w-container-max flex-col items-center justify-center px-4 py-24 md:px-6">
                 <MaterialIcon name="event_busy" className="mb-4 text-[64px] text-error" />

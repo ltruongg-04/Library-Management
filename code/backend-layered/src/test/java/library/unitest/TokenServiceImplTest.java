@@ -9,6 +9,7 @@ import library.repository.UserRepository;
 import library.service.impl.AdminSessionServiceImpl;
 import library.service.impl.TokenServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -123,6 +124,7 @@ class TokenServiceImplTest {
     }
 
     @Test
+    @DisplayName("TC-05: Đăng xuất thu hồi phiên, refresh token cũ bị từ chối")
     void logoutEndsSessionForEveryTokenOfIt() {
         String first = service.generateTokenPair(user).getRefreshToken();
         String second = service.refreshToken(first).getRefreshToken();

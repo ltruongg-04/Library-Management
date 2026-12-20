@@ -8,7 +8,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payments")
+@Table(name = "payments",
+    indexes = {
+        @Index(name = "idx_payments_transaction_code", columnList = "transaction_code"),
+        @Index(name = "idx_payments_status_created", columnList = "payment_status,created_at")
+    })
+@org.hibernate.annotations.Check(name = "chk_payments_1", constraints = "amount IS NULL OR amount >= 0")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -42,6 +47,7 @@ public class PaymentEntity extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", length = 30)
+    @org.hibernate.annotations.ColumnDefault("'PENDING'")
     private PaymentStatus paymentStatus;
 
     @Column(name = "processed_by")
@@ -49,4 +55,39 @@ public class PaymentEntity extends BaseEntity {
 
     @Column(name = "payment_date")
     private LocalDateTime paymentDate;
+
+    // ===== Trạng thái giao dịch =====
+
+    public boolean isPending() {
+        return paymentStatus == PaymentStatus.PENDING;
+    }
+
+    /** Xác nhận đã thu tiền (tiền mặt, hoặc IPN VNPay báo thành công): Chờ → Thành công. */
+    public void markSuccess() {
+        requirePending();
+        paymentStatus = PaymentStatus.SUCCESS;
+        paymentDate = LocalDateTime.now();
+    }
+
+    /** VNPay báo thất bại, hoặc phiếu bị hủy khi chưa thu tiền: Chờ → Thất bại. */
+    public void markFailed() {
+        requirePending();
+        paymentStatus = PaymentStatus.FAILED;
+        paymentDate = LocalDateTime.now();
+    }
+
+    /** Hoàn tiền cho giao dịch đã thu: Thành công → Đã hoàn tiền. */
+    public void markRefunded(Integer processedByUserId) {
+        if (paymentStatus != PaymentStatus.SUCCESS) {
+            throw new library.common.exception.CustomBusinessException("Chỉ có thể hoàn tiền các giao dịch đã thanh toán");
+        }
+        paymentStatus = PaymentStatus.REFUNDED;
+        processedBy = processedByUserId;
+    }
+
+    private void requirePending() {
+        if (!isPending()) {
+            throw new library.common.exception.CustomBusinessException("Giao dịch " + transactionCode + " đã được xử lý");
+        }
+    }
 }

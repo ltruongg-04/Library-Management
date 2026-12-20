@@ -140,3 +140,22 @@ export const confirmReturnCashPayment = async (bookReturnId: number): Promise<Ap
     const response = await axiosInstance.post<ApiResponse<string>>(`/api/admin/borrows/returns/${bookReturnId}/cash`);
     return response.data;
 };
+
+export interface CopyBorrowLookupResponse {
+    borrowOrderId: number;
+    orderCode: string;
+    orderStatus: string;
+    bookCopyId: number;
+    barcode: string;
+    bookTitle: string | null;
+    customerName: string | null;
+    dueDate: string | null;
+}
+
+// Trả sách bằng QR: tìm phiếu mượn đang hoạt động chứa bản sao vừa quét
+export const lookupBorrowByCopy = async (barcode: string): Promise<ApiResponse<CopyBorrowLookupResponse>> => {
+    const response = await axiosInstance.get<ApiResponse<CopyBorrowLookupResponse>>("/api/admin/borrows/lookup-by-copy", {
+        params: { barcode },
+    });
+    return response.data;
+};

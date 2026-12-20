@@ -37,8 +37,6 @@ public class BookReturnServiceImpl implements BookReturnService {
     private final library.service.FeeCalculatorService feeCalculatorService;
     private final library.service.CacheInvalidationService cacheInvalidationService;
     private final library.mapper.BookReturnMapper bookReturnMapper;
-    private final library.repository.ReservationRepository reservationRepository;
-    private final library.service.EmailService emailService;
 
     // Helpers
     private final library.service.impl.helper.BookReturnValidationHelper validationHelper;
@@ -63,6 +61,7 @@ public class BookReturnServiceImpl implements BookReturnService {
         BigDecimal totalOverdueFine = BigDecimal.ZERO;
         BigDecimal thisReturnRentalFee = BigDecimal.ZERO;
         BigDecimal thisReturnDeposit = BigDecimal.ZERO;
+        BigDecimal carriedLateFeeMoved = BigDecimal.ZERO;
 
         // Create BookReturnEntity first
         BookReturnEntity bookReturn = BookReturnEntity.builder()
@@ -101,10 +100,15 @@ public class BookReturnServiceImpl implements BookReturnService {
                 // Dùng FeeCalculatorService để tính phí phạt trễ hạn
                 overdueFinePerBook = feeCalculatorService.calculateOverdueFee(borrowOrder.getDueDate(), LocalDate.now());
             }
+            // QT-18: phạt những ngày đã trễ trước khi gia hạn được thu khi trả cuốn này
+            overdueFinePerBook = overdueFinePerBook.add(orderDetail.carriedLateFeeOrZero());
+            carriedLateFeeMoved = carriedLateFeeMoved.add(orderDetail.carriedLateFeeOrZero());
             totalOverdueFine = totalOverdueFine.add(overdueFinePerBook);
 
+            // Phí thuê gồm phí thuê ban đầu và phí cho những ngày gia hạn
             thisReturnRentalFee = thisReturnRentalFee
-                    .add(orderDetail.getRentalFee() != null ? orderDetail.getRentalFee() : BigDecimal.ZERO);
+                    .add(orderDetail.getRentalFee() != null ? orderDetail.getRentalFee() : BigDecimal.ZERO)
+                    .add(orderDetail.extensionFeeOrZero());
             thisReturnDeposit = thisReturnDeposit
                     .add(orderDetail.getDepositPrice() != null ? orderDetail.getDepositPrice() : BigDecimal.ZERO);
 
@@ -129,6 +133,11 @@ public class BookReturnServiceImpl implements BookReturnService {
         }
 
         bookReturn.getDetails().addAll(returnDetails);
+
+        // Khoản phạt trước gia hạn đã chuyển sang phí phạt của lượt trả này, nên bỏ khỏi tổng phí của phiếu để không tính trùng
+        if (carriedLateFeeMoved.signum() > 0 && borrowOrder.getTotalFee() != null) {
+            borrowOrder.setTotalFee(borrowOrder.getTotalFee().subtract(carriedLateFeeMoved).max(BigDecimal.ZERO));
+        }
 
         BigDecimal totalFineAmount = totalOverdueFine.add(totalConditionFine);
         bookReturn.setTotalFineAmount(totalFineAmount);
@@ -241,8 +250,7 @@ public class BookReturnServiceImpl implements BookReturnService {
         paymentRepository.save(payment);
 
         if (fine != null && paymentType == PaymentType.FINE) {
-            fine.setStatus(FineStatus.PAID);
-            fine.setPaidAt(LocalDateTime.now());
+            fine.markPaid();
             fineRepository.save(fine);
         }
 
@@ -266,68 +274,13 @@ public class BookReturnServiceImpl implements BookReturnService {
                         .filter(detail -> detail.getBookCopy().getId().equals(bc.getId()))
                         .findFirst().orElse(null);
 
-                if (od != null && od.getStatus() == BorrowOrderDetailStatus.BORROWING) {
-                        od.setStatus(BorrowOrderDetailStatus.RETURNED);
-                    if (rd.getConditionStatus() == ConditionStatus.NORMAL) {
-
-                        // Check if there's any pending reservation for this book
-                        java.util.Optional<ReservationEntity> nextReservation = reservationRepository.findFirstByBookIdAndStatusOrderByReservationDateAsc(
-                                bc.getBook().getId(), ReservationStatus.PENDING);
-                                
-                        if (nextReservation.isPresent()) {
-                            bc.setStatus(BookCopyStatus.RESERVED);
-                            
-                            ReservationEntity reservation = nextReservation.get();
-                            reservation.setStatus(ReservationStatus.NOTIFIED);
-                            reservation.setNotifiedAt(LocalDateTime.now());
-                            reservationRepository.save(reservation);
-                            
-                            // Send email
-                            String toEmail = null;
-                            String fullName = null;
-                            if (reservation.getCustomer() != null) {
-                                fullName = reservation.getCustomer().getFullName();
-                                if (reservation.getCustomer().getUser() != null && reservation.getCustomer().getUser().getEmail() != null) {
-                                    toEmail = reservation.getCustomer().getUser().getEmail();
-                                } else {
-                                    toEmail = reservation.getCustomer().getEmail();
-                                }
-                            }
-                            
-                            if (toEmail != null && !toEmail.isEmpty()) {
-                                LocalDate holdUntil = LocalDate.now().plusDays(3); // Giữ sách trong 3 ngày
-                                emailService.sendReservationAvailableEmail(toEmail, fullName, bc.getBook().getTitle(), holdUntil);
-                            }
-                        } else {
-                            // If no reservation, just make it available
-                            bc.setStatus(BookCopyStatus.AVAILABLE);
-                        }
-
-                    } else if (rd.getConditionStatus() == ConditionStatus.DAMAGED) {
-                        bc.setStatus(BookCopyStatus.MAINTENANCE);
-                        od.setStatus(BorrowOrderDetailStatus.DAMAGED);
-                    } else if (rd.getConditionStatus() == ConditionStatus.LOST) {
-                        bc.setStatus(BookCopyStatus.LOST);
-                        od.setStatus(BorrowOrderDetailStatus.LOST);
-                    }
-                    borrowOrderDetailRepository.save(od);
-                    bookCopyRepository.save(bc);
+                if (od != null && od.isBorrowing()) {
+                    paymentHelper.applyCopyStatusAfterReturn(bc, od, rd.getConditionStatus());
                 }
             }
         }
 
-        long unreturnedCount = borrowOrder.getOrderDetails().stream()
-                .filter(od -> od.getStatus() != BorrowOrderDetailStatus.RETURNED
-                        && od.getStatus() != BorrowOrderDetailStatus.LOST
-                        && od.getStatus() != BorrowOrderDetailStatus.DAMAGED)
-                .count();
-
-        if (unreturnedCount == 0) {
-            borrowOrder.setStatus(BorrowOrderStatus.RETURNED);
-            borrowOrder.setActualReturnDate(LocalDate.now());
-        } else {
-            borrowOrder.setStatus(BorrowOrderStatus.PARTIALLY_RETURNED);
-        }
+        borrowOrder.updateReturnProgress();
         borrowOrderRepository.save(borrowOrder);
         cacheInvalidationService.evictBookCaches();
     }
@@ -338,12 +291,11 @@ public class BookReturnServiceImpl implements BookReturnService {
         FineEntity fine = fineRepository.findById(fineId)
                 .orElseThrow(() -> new CustomBusinessException("Không tìm thấy khoản phạt: " + fineId, HttpStatus.NOT_FOUND));
 
-        if (fine.getStatus() == FineStatus.PAID) {
+        if (fine.isPaid()) {
             return; // Already processed
         }
 
-        fine.setStatus(FineStatus.PAID);
-        fine.setPaidAt(LocalDateTime.now());
+        fine.markPaid();
         fineRepository.save(fine);
 
         if (fine.getBookReturn() != null) {

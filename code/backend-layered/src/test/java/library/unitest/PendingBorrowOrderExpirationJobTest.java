@@ -50,7 +50,7 @@ import static org.mockito.Mockito.verify;
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
-@Import(PendingBorrowOrderExpirationJob.class)
+@Import({PendingBorrowOrderExpirationJob.class, library.service.impl.BorrowOrderExpirationServiceImpl.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class PendingBorrowOrderExpirationJobTest {
 
@@ -217,7 +217,7 @@ class PendingBorrowOrderExpirationJobTest {
         BookCopyEntity copy = bookCopyRepository.save(BookCopyEntity.builder()
                 .book(book)
                 .barcode(UUID.randomUUID().toString())
-                .status(BookCopyStatus.MAINTENANCE)
+                .status(BookCopyStatus.ON_HOLD)
                 .build());
         borrowOrderDetailRepository.save(BorrowOrderDetailEntity.builder()
                 .borrowOrder(order)

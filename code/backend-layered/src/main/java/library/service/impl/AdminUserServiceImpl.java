@@ -35,11 +35,10 @@ public class AdminUserServiceImpl implements AdminUserService {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new library.common.exception.CustomBusinessException("Không tìm thấy người dùng", org.springframework.http.HttpStatus.NOT_FOUND));
         
-        user.setActive(isActive);
-        if (!isActive) {
-            // Hủy token kích hoạt còn hiệu lực để người bị khóa không tự mở lại được
-            user.setActivationToken(null);
-            user.setActivationTokenExpiresAt(null);
+        if (isActive) {
+            user.activate();
+        } else {
+            user.lock();
         }
         userRepository.save(user);
 
@@ -78,7 +77,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                         if (assistantRepository.findByUserId(user.getId()).isEmpty()) {
                             library.entity.AssistantEntity assistant = library.entity.AssistantEntity.builder()
                                     .user(user)
-                                    .employeeCode("LIB-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase())
+                                    .employeeCode("NV-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase())
                                     .hireDate(java.time.LocalDate.now())
                                     .status(library.entity.AssistantEntity.Status.ACTIVE)
                                     .build();
@@ -156,7 +155,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         } else if (role == UserEntity.Role.LIBRARIAN) {
             library.entity.AssistantEntity assistant = library.entity.AssistantEntity.builder()
                     .user(savedUser)
-                    .employeeCode("LIB-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase())
+                    .employeeCode("NV-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase())
                     .hireDate(java.time.LocalDate.now())
                     .status(library.entity.AssistantEntity.Status.ACTIVE)
                     .build();

@@ -29,6 +29,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     private final BookRepository bookRepository;
     private final BookCopyRepository bookCopyRepository;
     private final CustomerRepository customerRepository;
+    private final library.repository.BookReturnRepository bookReturnRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -38,7 +39,9 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
 
         long booksBorrowedToday = borrowOrderRepository.countByBorrowDate(today);
         long pendingApprovals = borrowOrderRepository.countByStatus(BorrowOrderStatus.PENDING);
-        long overdueBooks = borrowOrderRepository.countOverdueBooks(BorrowOrderStatus.BORROWED, today);
+        long overdueBooks = borrowOrderRepository.countOverdueOrders(
+                java.util.EnumSet.of(BorrowOrderStatus.BORROWED, BorrowOrderStatus.OVERDUE, BorrowOrderStatus.PARTIALLY_RETURNED,
+                        BorrowOrderStatus.PENDING_RENEWAL), today);
         long totalBooks = bookRepository.count();
         long totalAvailableBooks = bookCopyRepository.countByStatus(BookCopyStatus.AVAILABLE);
         long totalCustomers = customerRepository.count();
@@ -70,14 +73,34 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                         .build())
                 .collect(Collectors.toList());
 
-        List<DashboardStatsResponse.MonthlyTrendDto> monthlyTrends = borrowOrderRepository.findMonthlyBorrowTrends().stream()
-                .map(row -> DashboardStatsResponse.MonthlyTrendDto.builder()
-                        .month(String.format("%04d-%02d", toLong(row[0]), toLong(row[1])))
-                        .borrowed(toLong(row[2]))
-                        .returned(toLong(row[3]))
-                        .overdue(toLong(row[4]))
-                        .build())
-                .collect(Collectors.toList());
+        // Số bản sao theo từng trạng thái của Bảng 2.9; trạng thái chưa có bản sao nào được ghi 0
+        java.util.Map<String, Long> copyStatusCounts = new java.util.LinkedHashMap<>();
+        for (BookCopyStatus status : BookCopyStatus.values()) {
+            copyStatusCounts.put(status.name(), 0L);
+        }
+        for (Object[] row : bookCopyRepository.countGroupedByStatus()) {
+            if (row[0] != null) {
+                copyStatusCounts.put(row[0].toString(), toLong(row[1]));
+            }
+        }
+        long totalCopies = copyStatusCounts.values().stream().mapToLong(Long::longValue).sum();
+
+        // Gộp xu hướng mượn và doanh thu theo cùng khóa tháng yyyy-MM
+        java.util.Map<String, DashboardStatsResponse.MonthlyTrendDto> trendByMonth = new java.util.TreeMap<>();
+        for (Object[] row : borrowOrderRepository.findMonthlyBorrowTrends()) {
+            String month = String.format("%04d-%02d", toLong(row[0]), toLong(row[1]));
+            DashboardStatsResponse.MonthlyTrendDto trend = trendByMonth.computeIfAbsent(month, this::emptyTrend);
+            trend.setBorrowed(toLong(row[2]));
+            trend.setReturned(toLong(row[3]));
+            trend.setOverdue(toLong(row[4]));
+        }
+        for (Object[] row : bookReturnRepository.findMonthlyRevenue()) {
+            String month = String.format("%04d-%02d", toLong(row[0]), toLong(row[1]));
+            trendByMonth.computeIfAbsent(month, this::emptyTrend).setRevenue(toLong(row[2]));
+        }
+        List<DashboardStatsResponse.MonthlyTrendDto> monthlyTrends = new java.util.ArrayList<>(trendByMonth.values());
+        String currentMonth = String.format("%04d-%02d", today.getYear(), today.getMonthValue());
+        long revenueThisMonth = trendByMonth.containsKey(currentMonth) ? trendByMonth.get(currentMonth).getRevenue() : 0L;
 
         return DashboardStatsResponse.builder()
                 .booksBorrowedToday(booksBorrowedToday)
@@ -91,7 +114,15 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 .categories(categories)
                 .borrowedBooks(borrowedBooks)
                 .monthlyTrends(monthlyTrends)
+                .totalCopies(totalCopies)
+                .borrowedCopies(copyStatusCounts.getOrDefault(BookCopyStatus.BORROWED.name(), 0L))
+                .copyStatusCounts(copyStatusCounts)
+                .revenueThisMonth(revenueThisMonth)
                 .build();
+    }
+
+    private DashboardStatsResponse.MonthlyTrendDto emptyTrend(String month) {
+        return DashboardStatsResponse.MonthlyTrendDto.builder().month(month).build();
     }
 
     private long toLong(Object value) {

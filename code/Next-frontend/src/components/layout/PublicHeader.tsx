@@ -246,6 +246,18 @@ export function PublicHeader() {
                                                 <MaterialIcon name="history" className="text-[18px]" />
                                                 {UI_TEXT.PUBLIC_LAYOUT.MY_HISTORY}
                                             </Link>
+                                            <Link
+                                                href="/dat-giu"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className={`flex items-center gap-3 px-4 py-2 text-sm transition-colors ${
+                                                    pathname?.startsWith("/dat-giu")
+                                                        ? "bg-ink-50 font-medium text-primary-700 dark:bg-slate-700 dark:text-white"
+                                                        : "text-ink-700 hover:bg-ink-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                                                }`}
+                                            >
+                                                <MaterialIcon name="event_available" className="text-[18px]" />
+                                                {UI_TEXT.PUBLIC_LAYOUT.MY_RESERVATIONS}
+                                            </Link>
                                         </div>
 
                                         <div className="border-t border-ink-100 py-1 dark:border-slate-700">

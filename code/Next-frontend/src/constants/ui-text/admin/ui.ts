@@ -22,14 +22,14 @@ export const ADMIN_UI = {
     ANALYTICS: {
         TOTAL_USERS: "",
         ACTIVE_USERS: "",
-        TOTAL_BOOKS: "",
-        BORROWED_BOOKS: "",
-        REVENUE: "",
+        TOTAL_BOOKS: "Tổng bản sao",
+        BORROWED_BOOKS: "Bản sao đang mượn",
+        REVENUE: "Doanh thu tháng này",
         GROWTH: "",
-        AVAILABLE_BOOKS: "",
-        OVERDUE_BOOKS: "",
-        READERS: "",
-        REQUESTS: "",
+        AVAILABLE_BOOKS: "Bản sao sẵn sàng",
+        OVERDUE_BOOKS: "Phiếu quá hạn",
+        READERS: "Độc giả",
+        REQUESTS: "Phiếu chờ duyệt",
     },
 
     USER_MODAL: {

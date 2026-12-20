@@ -19,6 +19,13 @@ public class DashboardStatsResponse {
     private long totalAvailableBooks;
     private long totalCustomers;
     private long totalBorrowOrders;
+    /** Tổng số bản sao và số bản sao đang được mượn (khác với số đầu sách totalBooks). */
+    private long totalCopies;
+    private long borrowedCopies;
+    /** Số bản sao theo từng trạng thái của Bảng 2.9, khóa là tên trạng thái (AVAILABLE, ON_HOLD, …). */
+    private java.util.Map<String, Long> copyStatusCounts;
+    /** Doanh thu tháng hiện tại (VNĐ). */
+    private long revenueThisMonth;
     private List<RecentActivityDto> recentActivities;
     private List<CategoryStatDto> categories;
     private List<BorrowedBookDto> borrowedBooks;
@@ -65,5 +72,6 @@ public class DashboardStatsResponse {
         private long borrowed;
         private long returned;
         private long overdue;
+        private long revenue;
     }
 }

@@ -3,19 +3,20 @@ package library.controller.user;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import library.common.base.ApiResponse;
-import library.common.exception.CustomBusinessException;
+import library.dto.borrow.BorrowExtensionRequestDto;
+import library.dto.borrow.BorrowHistoryResponseDto;
+import library.dto.borrow.BorrowOrderDetailResponseDto;
 import library.dto.borrow.BorrowRequestDto;
 import library.dto.borrow.BorrowResponseDto;
-import library.entity.UserEntity;
-import library.repository.UserRepository;
 import library.service.BorrowOrderService;
+import library.service.CustomerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.bind.annotation.*;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @Validated
 @RestController("userBorrowController")
@@ -24,93 +25,42 @@ import org.springframework.validation.annotation.Validated;
 public class BorrowController {
 
     private final BorrowOrderService borrowOrderService;
-    private final UserRepository userRepository;
+    private final CustomerService customerService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<BorrowResponseDto>> createBorrowOrder(
             @Valid @RequestBody BorrowRequestDto request,
             HttpServletRequest httpRequest) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
-            throw new CustomBusinessException("Bạn chưa được xác thực", HttpStatus.UNAUTHORIZED);
-        }
-
-        String email = authentication.getPrincipal().toString();
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-
-        BorrowResponseDto response = borrowOrderService.createBorrowOrder(user.getId(), request, httpRequest);
-
+        BorrowResponseDto response = borrowOrderService.createBorrowOrder(customerService.getCurrentUserId(), request, httpRequest);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Đặt mượn sách thành công", response));
     }
 
     @GetMapping("/history")
-    public ResponseEntity<ApiResponse<java.util.List<library.dto.borrow.BorrowHistoryResponseDto>>> getBorrowHistory() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
-            throw new CustomBusinessException("Bạn chưa được xác thực", HttpStatus.UNAUTHORIZED);
-        }
-
-        String email = authentication.getPrincipal().toString();
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-
-        java.util.List<library.dto.borrow.BorrowHistoryResponseDto> history = borrowOrderService.getBorrowHistory(user.getId());
-
+    public ResponseEntity<ApiResponse<List<BorrowHistoryResponseDto>>> getBorrowHistory() {
+        List<BorrowHistoryResponseDto> history = borrowOrderService.getBorrowHistory(customerService.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Lấy lịch sử mượn sách thành công", history));
     }
 
     @GetMapping("/history/{orderCode}")
-    public ResponseEntity<ApiResponse<library.dto.borrow.BorrowOrderDetailResponseDto>> getBorrowOrderDetail(@PathVariable String orderCode) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
-            throw new CustomBusinessException("Bạn chưa được xác thực", HttpStatus.UNAUTHORIZED);
-        }
-
-        String email = authentication.getPrincipal().toString();
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-
-        library.dto.borrow.BorrowOrderDetailResponseDto detail = borrowOrderService.getBorrowOrderDetail(orderCode, user.getId());
-
+    public ResponseEntity<ApiResponse<BorrowOrderDetailResponseDto>> getBorrowOrderDetail(@PathVariable String orderCode) {
+        BorrowOrderDetailResponseDto detail = borrowOrderService.getBorrowOrderDetail(orderCode, customerService.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Lấy chi tiết phiếu mượn thành công", detail));
     }
 
     @PostMapping("/{orderCode}/renew")
-    public ResponseEntity<ApiResponse<library.dto.borrow.BorrowResponseDto>> renewBorrowOrder(
+    public ResponseEntity<ApiResponse<BorrowResponseDto>> renewBorrowOrder(
             @PathVariable String orderCode,
-            @Valid @RequestBody library.dto.borrow.BorrowExtensionRequestDto request,
+            @Valid @RequestBody BorrowExtensionRequestDto request,
             HttpServletRequest httpRequest) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
-            throw new CustomBusinessException("Bạn chưa được xác thực", HttpStatus.UNAUTHORIZED);
-        }
-
-        String email = authentication.getPrincipal().toString();
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-
-        library.dto.borrow.BorrowResponseDto response = borrowOrderService.renewBorrowOrder(orderCode, user.getId(), request, httpRequest);
-
+        BorrowResponseDto response = borrowOrderService.renewBorrowOrder(orderCode, customerService.getCurrentUserId(), request, httpRequest);
         return ResponseEntity.ok(ApiResponse.success("Yêu cầu gia hạn đã được xử lý", response));
     }
 
     @PostMapping("/{orderCode}/cancel")
     public ResponseEntity<ApiResponse<Void>> cancelBorrowOrder(@PathVariable String orderCode) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
-            throw new CustomBusinessException("Bạn chưa được xác thực", HttpStatus.UNAUTHORIZED);
-        }
-
-        String email = authentication.getPrincipal().toString();
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-
-        borrowOrderService.cancelBorrowOrder(orderCode, user.getId());
-
+        borrowOrderService.cancelBorrowOrder(orderCode, customerService.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Huỷ phiếu mượn thành công", null));
     }
 }
-

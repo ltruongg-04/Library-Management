@@ -9,6 +9,7 @@ import library.service.LoginAttemptService;
 import library.service.TokenService;
 import library.service.impl.AdminUserServiceImpl;
 import library.service.impl.AuthServiceImpl;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -50,6 +51,7 @@ class AuthAccountProtectionTest {
     private AuthServiceImpl authService;
 
     @Test
+    @DisplayName("TC-01: Đăng nhập sai mật khẩu bị từ chối, tăng số lần sai, không cấp token")
     void wrongPasswordIsCountedAndNoTokenIssued() {
         UserEntity user = UserEntity.builder().email(EMAIL).password("hash").build();
         user.setId(USER_ID);
@@ -64,6 +66,7 @@ class AuthAccountProtectionTest {
     }
 
     @Test
+    @DisplayName("TC-02: Tài khoản đang bị khóa bị từ chối kể cả khi nhập đúng mật khẩu")
     void lockedAccountIsRejectedBeforePasswordCheck() {
         UserEntity user = UserEntity.builder().email(EMAIL).password("hash")
                 .lockedUntil(LocalDateTime.now().plusMinutes(5)).build();

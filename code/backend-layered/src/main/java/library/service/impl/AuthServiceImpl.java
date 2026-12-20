@@ -139,9 +139,7 @@ public class AuthServiceImpl implements AuthService {
             throw new CustomBusinessException("Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email.", HttpStatus.FORBIDDEN);
         }
 
-        user.setLastLogin(LocalDateTime.now());
-        user.setFailedLoginAttempts(0);
-        user.setLockedUntil(null);
+        user.recordSuccessfulLogin();
         userRepository.save(user);
 
         TokenRefreshResponse tokens = tokenService.generateTokenPair(user);
@@ -271,11 +269,7 @@ public class AuthServiceImpl implements AuthService {
             throw new CustomBusinessException("Token kích hoạt đã hết hạn. Vui lòng yêu cầu gửi lại email kích hoạt.", HttpStatus.BAD_REQUEST);
         }
 
-        user.setActive(true);
-        user.setActivationToken(null);
-        user.setActivationTokenExpiresAt(null);
-        user.setFailedLoginAttempts(0);
-        user.setLockedUntil(null);
+        user.activate();
         userRepository.save(user);
 
         notificationService.createForUser(user, "Tài khoản đã được kích hoạt", "Bạn có thể đăng nhập và sử dụng các tính năng mượn sách.", "ACCOUNT");
@@ -342,7 +336,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private void validateLockout(UserEntity user) {
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+        if (user.isLocked()) {
             throw new CustomBusinessException("Tài khoản đã bị tạm khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau 15 phút.", HttpStatus.FORBIDDEN);
         }
     }

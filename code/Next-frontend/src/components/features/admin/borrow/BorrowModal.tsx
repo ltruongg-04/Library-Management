@@ -1,22 +1,32 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarDays, CheckCircle2, Loader2, Search, User as UserIcon, X } from "lucide-react";
+import { BookOpen, CalendarDays, CheckCircle2, Loader2, QrCode, Search, Trash2, User as UserIcon, X } from "lucide-react";
 import { toast } from "sonner";
+import BookScannerModal from "@/components/features/admin/inventory/BookScannerModal";
 import { UI_TEXT } from "@/constants/ui-text";
 import { API_ERRORS } from "@/constants/ui-text/shared/api";
+import { type ExperimentMethod, emitExperimentEvent } from "@/lib/experiment";
 import { createAdminBorrowOrder } from "@/services/adminBorrow";
 import { AdminCustomerLookupResponse, lookupCustomer } from "@/services/adminCustomer";
+import { bookCopyService } from "@/services/book-copy";
+import type { BookCopy } from "@/types/book-copy";
+import { classifyScannedCode, copyCodeError, normalizeCopyCode } from "@/utils/barcode";
 
 const T = UI_TEXT.ADMIN_BORROW_MANAGEMENT.MODAL;
+const QR = UI_TEXT.ADMIN_BORROW_MANAGEMENT.QR;
 
 export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: boolean; onClose: () => void; onSubmitSuccess: () => void }) {
     const [form, setForm] = useState({
         phone: "",
         fullName: "",
         email: "",
-        bookBarcodes: "",
         dueDate: "",
     });
+    // Danh sách cuốn sách (bản sao) đã quét QR và đã được kiểm tra là sẵn sàng
+    const [scannedCopies, setScannedCopies] = useState<BookCopy[]>([]);
+    const [copyInput, setCopyInput] = useState("");
+    const [isCheckingCopy, setIsCheckingCopy] = useState(false);
+    const [scanTarget, setScanTarget] = useState<"card" | "copy" | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isLookingUp, setIsLookingUp] = useState(false);
     const [customerData, setCustomerData] = useState<AdminCustomerLookupResponse | null>(null);
@@ -24,7 +34,10 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
 
     useEffect(() => {
         if (open) {
-            setForm({ phone: "", fullName: "", email: "", bookBarcodes: "", dueDate: "" });
+            setForm({ phone: "", fullName: "", email: "", dueDate: "" });
+            setScannedCopies([]);
+            setCopyInput("");
+            setScanTarget(null);
             setError(null);
             setIsLoading(false);
             setCustomerData(null);
@@ -34,8 +47,9 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
 
     if (!open) return null;
 
-    const handleLookup = async () => {
-        if (!form.phone.trim()) {
+    const handleLookup = async (query?: string, via: ExperimentMethod = "MANUAL") => {
+        const keyword = (query ?? form.phone).trim();
+        if (!keyword) {
             toast.error(UI_TEXT.RECENT.TEXT_50);
             return;
         }
@@ -43,7 +57,7 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
         setIsLookingUp(true);
         setError(null);
         try {
-            const res = await lookupCustomer(form.phone);
+            const res = await lookupCustomer(keyword);
             if (res.success && res.data) {
                 setCustomerData(res.data);
                 setForm((prev) => ({
@@ -53,28 +67,86 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
                     email: res.data!.email || "",
                 }));
                 toast.success(UI_TEXT.RECENT.TEXT_49 + res.data.fullName);
+                emitExperimentEvent({ type: "reader-recognized", via });
             } else {
                 toast.error(res.message || UI_TEXT.RECENT.TEXT_48);
+                emitExperimentEvent({ type: "reader-error", via });
             }
         } catch (err: any) {
             toast.error(err.response?.data?.message || UI_TEXT.RECENT.TEXT_47);
+            emitExperimentEvent({ type: "reader-error", via });
             setCustomerData(null);
         } finally {
             setIsLookingUp(false);
         }
     };
 
+    // Quét QR thẻ thư viện: nội dung QR là mã thẻ, dùng để tra cứu độc giả
+    const handleCardScanned = (code: string) => {
+        setScanTarget(null);
+        // Mã quét bằng camera phải là mã thẻ LIB-…; nhập tay vẫn dùng được số điện thoại (QT-10)
+        const kind = classifyScannedCode(code);
+        if (kind !== "card") {
+            toast.error((kind === "copy" ? QR.COPY_IN_CARD_FIELD : QR.INVALID_CODE) + code);
+            emitExperimentEvent({ type: "reader-error", via: "QR" });
+            return;
+        }
+        setForm((prev) => ({ ...prev, phone: code }));
+        setCustomerData(null);
+        handleLookup(code, "QR");
+    };
+
+    // Quét QR cuốn sách: xác định bản sao và kiểm tra trạng thái trước khi đưa vào danh sách mượn
+    const addCopyByCode = async (rawCode: string, via: ExperimentMethod = "MANUAL") => {
+        const code = normalizeCopyCode(rawCode);
+        if (!code) return;
+        const formatError = copyCodeError(code, { invalid: QR.INVALID_CODE, cardInCopyField: QR.CARD_IN_COPY_FIELD });
+        if (formatError) {
+            toast.error(formatError);
+            emitExperimentEvent({ type: "book-error", via });
+            return;
+        }
+        if (scannedCopies.some((c) => c.barcode.toUpperCase() === code)) {
+            toast.warning(QR.DUPLICATE + code);
+            return;
+        }
+        setIsCheckingCopy(true);
+        setError(null);
+        try {
+            const copy = await bookCopyService.lookupByBarcode(code);
+            // QT-04: bản sao Giữ chỗ được đưa vào danh sách; máy chủ chỉ chấp nhận khi người mượn là người được giữ chỗ
+            if (copy.status === "RESERVED") {
+                toast.warning(QR.RESERVED_WARNING);
+            } else if (copy.status !== "AVAILABLE") {
+                toast.error(`${QR.NOT_AVAILABLE}${copy.status})`);
+                emitExperimentEvent({ type: "book-error", via });
+                return;
+            }
+            setScannedCopies((prev) => [...prev, copy]);
+            setCopyInput("");
+            toast.success(QR.ADDED + (copy.bookTitle || copy.barcode));
+            emitExperimentEvent({ type: "book-recognized", via });
+        } catch (err: any) {
+            toast.error(err.response?.data?.message || QR.NOT_FOUND + code);
+            emitExperimentEvent({ type: "book-error", via });
+        } finally {
+            setIsCheckingCopy(false);
+        }
+    };
+
+    const handleCopyScanned = (code: string) => {
+        setScanTarget(null);
+        addCopyByCode(code, "QR");
+    };
+
     const handleSubmit = async () => {
         setError(null);
-        if (!form.phone.trim() || !form.bookBarcodes.trim() || !form.dueDate) {
+        if (!form.phone.trim() || scannedCopies.length === 0 || !form.dueDate) {
             setError(API_ERRORS.MISSING_FIELDS);
             return;
         }
 
-        const barcodes = form.bookBarcodes
-            .split(",")
-            .map((b) => b.trim())
-            .filter((b) => b.length > 0);
+        const barcodes = scannedCopies.map((c) => c.barcode);
 
         if (barcodes.length === 0) {
             setError(API_ERRORS.MISSING_BARCODE);
@@ -93,6 +165,7 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
 
             if (res.success) {
                 toast.success(UI_TEXT.RECENT.TEXT_46);
+                emitExperimentEvent({ type: "borrow-created" });
                 onSubmitSuccess();
                 onClose();
             } else {
@@ -154,7 +227,16 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
                                 />
                             </div>
                             <button
-                                onClick={handleLookup}
+                                type="button"
+                                onClick={() => setScanTarget("card")}
+                                disabled={isLoading || isLookingUp}
+                                title={QR.SCAN_CARD_TITLE}
+                                className="flex items-center justify-center rounded-lg bg-surface-variant px-3 text-on-surface transition-colors hover:bg-outline-variant/30 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                                <QrCode size={18} />
+                            </button>
+                            <button
+                                onClick={() => handleLookup()}
                                 disabled={isLoading || isLookingUp || !form.phone.trim()}
                                 className="flex items-center justify-center gap-2 rounded-lg bg-surface-variant px-4 text-sm font-medium text-on-surface transition-colors hover:bg-outline-variant/30 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             >
@@ -215,18 +297,60 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
                         <label className="text-sm font-medium text-on-surface dark:text-slate-200">
                             {T.LABEL_BOOK_BARCODE} <span className="text-error">*</span>
                         </label>
-                        <div className="relative">
-                            <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-outline-variant dark:text-slate-500" size={20} />
-                            <input
-                                className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-low py-2.5 pl-10 pr-4 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-70 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                                placeholder="Quét mã sách (Ví dụ: BC001, BC002...)"
-                                value={form.bookBarcodes}
-                                onChange={(e) => setForm({ ...form, bookBarcodes: e.target.value })}
-                                type="text"
-                                disabled={isLoading}
-                            />
+                        <div className="flex gap-2">
+                            <div className="relative flex-1">
+                                <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-outline-variant dark:text-slate-500" size={20} />
+                                <input
+                                    className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-low py-2.5 pl-10 pr-4 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-70 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                                    placeholder={QR.PLACEHOLDER_COPY}
+                                    value={copyInput}
+                                    onChange={(e) => setCopyInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            addCopyByCode(copyInput);
+                                        }
+                                    }}
+                                    type="text"
+                                    disabled={isLoading || isCheckingCopy}
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setScanTarget("copy")}
+                                disabled={isLoading || isCheckingCopy}
+                                className="flex items-center justify-center gap-2 rounded-lg bg-primary/10 px-4 text-sm font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+                            >
+                                {isCheckingCopy ? <Loader2 className="animate-spin" size={18} /> : <QrCode size={18} />}
+                                {QR.BTN_SCAN}
+                            </button>
                         </div>
-                        <p className="text-xs text-on-surface-variant dark:text-slate-400">{T.HINT_MULTIPLE_BARCODE}</p>
+                        <p className="text-xs text-on-surface-variant dark:text-slate-400">{QR.HINT_COPY}</p>
+                        <div className="max-h-44 overflow-y-auto rounded-lg border border-outline-variant/40 dark:border-slate-700">
+                            {scannedCopies.length === 0 ? (
+                                <p className="p-3 text-center text-xs text-on-surface-variant dark:text-slate-400">{QR.EMPTY_LIST}</p>
+                            ) : (
+                                <ul className="divide-y divide-outline-variant/30 dark:divide-slate-700">
+                                    {scannedCopies.map((copy) => (
+                                        <li key={copy.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                                            <div className="min-w-0">
+                                                <p className="truncate font-medium text-on-surface dark:text-white">{copy.bookTitle || copy.barcode}</p>
+                                                <p className="font-mono text-xs text-on-surface-variant dark:text-slate-400">{copy.barcode}</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setScannedCopies((prev) => prev.filter((c) => c.id !== copy.id))}
+                                                disabled={isLoading}
+                                                title={QR.REMOVE}
+                                                className="rounded p-1.5 text-error transition-colors hover:bg-error-container/20 disabled:opacity-50"
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -265,6 +389,15 @@ export default function BorrowModal({ open, onClose, onSubmitSuccess }: { open: 
                     </button>
                 </div>
             </div>
+
+            <BookScannerModal
+                isOpen={scanTarget !== null}
+                onClose={() => setScanTarget(null)}
+                onScanSuccess={scanTarget === "card" ? handleCardScanned : handleCopyScanned}
+                parseCode={normalizeCopyCode}
+                title={scanTarget === "card" ? QR.SCAN_CARD_TITLE : QR.SCAN_COPY_TITLE}
+                subtitle={scanTarget === "card" ? QR.SCAN_CARD_SUBTITLE : QR.SCAN_COPY_SUBTITLE}
+            />
         </div>
     );
 }

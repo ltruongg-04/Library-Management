@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { ANALYTICS_TEXT, MONTH_PICKER_OPTIONS, getCurrentMonthRange, getYearPickerOptions } from "@/constants/admin/analytics";
-import type { MonthRangeSelection, TimeRange, TrendData } from "@/types/admin-analytics";
+import type { MonthRangeSelection, TimeRange } from "@/types/admin-analytics";
 
 export function monthToAbsoluteIndex(year: number, month: number) {
     return year * 12 + month - 1;
@@ -172,35 +172,4 @@ export function MonthRangeControls({
             ) : null}
         </span>
     );
-}
-
-function monthFromAbsoluteIndex(index: number) {
-    return {
-        year: Math.floor(index / 12),
-        month: (index % 12) + 1,
-    };
-}
-
-function formatTrendMonthLabel(year: number, month: number, selectedYear: number) {
-    return year === selectedYear ? `Th${month}` : `Th${month}/${String(year).slice(-2)}`;
-}
-
-function metricForMonth(year: number, month: number, multiplier: number) {
-    const yearLift = (year - 2022) * 36;
-    const seasonalLift = Math.sin(((month - 2) / 12) * Math.PI * 2) * 32;
-    return Math.round((230 + yearLift + month * 14 + seasonalLift) * multiplier);
-}
-
-export function buildTrendData(selection: MonthRangeSelection): TrendData {
-    const selected = normalizeMonthRange(selection);
-    const firstIndex = monthToAbsoluteIndex(selected.startYear, selected.startMonth);
-    const lastIndex = monthToAbsoluteIndex(selected.endYear, selected.endMonth);
-    const points = Array.from({ length: lastIndex - firstIndex + 1 }, (_, index) => monthFromAbsoluteIndex(firstIndex + index));
-
-    return {
-        labels: points.map((point) => formatTrendMonthLabel(point.year, point.month, selected.startYear)),
-        borrowed: points.map((point) => metricForMonth(point.year, point.month, 1)),
-        returned: points.map((point) => metricForMonth(point.year, point.month, 0.82)),
-        overdue: points.map((point) => Math.max(18, metricForMonth(point.year, point.month, 0.13) + (point.month % 3) * 3)),
-    };
 }

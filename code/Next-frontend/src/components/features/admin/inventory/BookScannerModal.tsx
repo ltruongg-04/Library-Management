@@ -8,10 +8,14 @@ import { extractIsbnFromScannedText } from "@/utils/barcode";
 interface BookScannerModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onScanSuccess: (isbn: string, rawText?: string) => void;
+    onScanSuccess: (code: string, rawText?: string) => void;
+    /** Hàm trích mã từ nội dung quét được. Mặc định trích ISBN; mượn/trả dùng normalizeCopyCode. */
+    parseCode?: (rawText: string) => string;
+    title?: string;
+    subtitle?: string;
 }
 
-export default function BookScannerModal({ isOpen, onClose, onScanSuccess }: BookScannerModalProps) {
+export default function BookScannerModal({ isOpen, onClose, onScanSuccess, parseCode = extractIsbnFromScannedText, title, subtitle }: BookScannerModalProps) {
     const textUI = ADMIN.MODAL.SCAN_QR;
     const [activeTab, setActiveTab] = useState<"camera" | "file">("camera");
     const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([]);
@@ -25,6 +29,14 @@ export default function BookScannerModal({ isOpen, onClose, onScanSuccess }: Boo
     const scannerRef = useRef<any>(null);
     const isScanningRef = useRef(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // Mỗi lần mở lại modal thì cho phép quét mã mới
+    useEffect(() => {
+        if (isOpen) {
+            setSuccessCode(null);
+            setFileError(null);
+        }
+    }, [isOpen]);
 
     // Dừng scanner một cách an toàn
     const stopScanner = async () => {
@@ -46,7 +58,7 @@ export default function BookScannerModal({ isOpen, onClose, onScanSuccess }: Boo
     // Xử lý khi quét được mã thành công
     const handleSuccess = (rawDecodedText: string) => {
         if (successCode) return; // Tránh trigger nhiều lần liên tiếp
-        const extracted = extractIsbnFromScannedText(rawDecodedText);
+        const extracted = parseCode(rawDecodedText);
         setSuccessCode(extracted);
 
         // Hiệu ứng rung nhẹ trên điện thoại nếu được hỗ trợ
@@ -228,8 +240,8 @@ export default function BookScannerModal({ isOpen, onClose, onScanSuccess }: Boo
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between border-b border-surface-container-high px-5 py-3.5 dark:border-slate-800">
                     <div>
-                        <h2 className="text-[17px] font-semibold text-ink-950 dark:text-white">{textUI.TITLE}</h2>
-                        <p className="mt-0.5 text-[12.5px] text-on-surface-variant dark:text-slate-400">{textUI.SUBTITLE}</p>
+                        <h2 className="text-[17px] font-semibold text-ink-950 dark:text-white">{title ?? textUI.TITLE}</h2>
+                        <p className="mt-0.5 text-[12.5px] text-on-surface-variant dark:text-slate-400">{subtitle ?? textUI.SUBTITLE}</p>
                     </div>
                     <button
                         onClick={onClose}

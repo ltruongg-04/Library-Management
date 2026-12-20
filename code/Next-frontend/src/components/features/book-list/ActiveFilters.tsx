@@ -3,34 +3,47 @@
 import { MaterialIcon } from "@/components/base/material-icon";
 import { UI_TEXT } from "@/constants/ui-text";
 
-interface ActiveFiltersProps {
-    activeAuthorName: string | null;
-    activePublisher: string | null;
-    onClearAuthor: () => void;
-    onClearPublisher: () => void;
+export interface ActiveFilterChip {
+    key: string;
+    label: string;
+    value: string;
+    onClear: () => void;
 }
 
-export default function ActiveFilters({ activeAuthorName, activePublisher, onClearAuthor, onClearPublisher }: ActiveFiltersProps) {
-    if (!activeAuthorName && !activePublisher) return null;
+interface ActiveFiltersProps {
+    chips: ActiveFilterChip[];
+    onClearAll: () => void;
+}
+
+export default function ActiveFilters({ chips, onClearAll }: ActiveFiltersProps) {
+    if (chips.length === 0) return null;
 
     return (
-        <div className="mb-6 flex flex-wrap gap-3">
-            {activeAuthorName && (
-                <div className="text-primary-800 flex items-center gap-2 rounded-full bg-primary-100 px-4 py-1.5 text-sm dark:bg-primary-900/40 dark:text-primary-300">
-                    <span className="font-medium">{UI_TEXT.BOOK_LIST.AUTHOR_LABEL}</span> {activeAuthorName}
-                    <button onClick={onClearAuthor} className="hover:bg-primary-200 dark:hover:bg-primary-800 ml-1 rounded-full p-0.5">
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+            {chips.map((chip) => (
+                <span
+                    key={chip.key}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary-700/10 py-1 pl-3 pr-1 text-[13px] text-primary-700 dark:bg-primary-700/30 dark:text-primary-300"
+                >
+                    <span className="font-medium">{chip.label}</span>
+                    <span className="truncate">{chip.value}</span>
+                    <button
+                        type="button"
+                        onClick={chip.onClear}
+                        aria-label={`${UI_TEXT.BOOK_LIST.CLEAR_FILTER_BTN}: ${chip.label} ${chip.value}`}
+                        className="rounded-full p-0.5 hover:bg-primary-700/15 dark:hover:bg-primary-700/40"
+                    >
                         <MaterialIcon name="close" className="text-[16px]" />
                     </button>
-                </div>
-            )}
-            {activePublisher && (
-                <div className="bg-secondary-100 text-secondary-800 dark:bg-secondary-900/40 flex items-center gap-2 rounded-full px-4 py-1.5 text-sm dark:text-secondary-300">
-                    <span className="font-medium">{UI_TEXT.BOOK_LIST.PUBLISHER_LABEL}</span> {activePublisher}
-                    <button onClick={onClearPublisher} className="hover:bg-secondary-200 dark:hover:bg-secondary-800 ml-1 rounded-full p-0.5">
-                        <MaterialIcon name="close" className="text-[16px]" />
-                    </button>
-                </div>
-            )}
+                </span>
+            ))}
+            <button
+                type="button"
+                onClick={onClearAll}
+                className="ml-1 text-[13px] font-medium text-on-surface-variant underline underline-offset-4 hover:text-primary-700 dark:text-white/70"
+            >
+                {UI_TEXT.BOOK_LIST.CLEAR_ALL}
+            </button>
         </div>
     );
 }

@@ -34,6 +34,12 @@ public class BookCopyController {
         return ResponseEntity.ok(bookCopyService.addCopies(bookId, quantity));
     }
 
+    @GetMapping("/copies/lookup")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<BookCopyResponse> lookupCopyByBarcode(@RequestParam String barcode) {
+        return ResponseEntity.ok(bookCopyService.getCopyByBarcode(barcode));
+    }
+
     @PutMapping("/copies/{copyId}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('books.edit-book')")
     public ResponseEntity<BookCopyResponse> updateCopy(@PathVariable Integer copyId, @RequestBody BookCopyRequest request) {

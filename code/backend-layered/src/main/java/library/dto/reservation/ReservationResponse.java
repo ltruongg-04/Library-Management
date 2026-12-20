@@ -20,4 +20,6 @@ public class ReservationResponse {
     private LocalDateTime reservationDate;
     private ReservationStatus status;
     private Long queuePosition;
+    /** Hạn giữ bản sao Giữ chỗ cho người được thông báo (QT-27); chỉ có khi lượt ở trạng thái Đã thông báo. */
+    private LocalDateTime holdUntil;
 }

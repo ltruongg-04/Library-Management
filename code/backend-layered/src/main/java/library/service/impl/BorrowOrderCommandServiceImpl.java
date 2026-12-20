@@ -70,7 +70,8 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
         validationHelper.validateBorrowDatesAndGetDays(request.getPickupDate(), request.getReturnDate());
         BigDecimal rentalFee = feeCalculatorService.calculateRentalFee(request.getPickupDate(), request.getReturnDate(), 1);
 
-        // 3. Validate book availability and reserve a copy
+        // 3. QT-09: kiểm tra hạn mức số sách, rồi tạm giữ một bản sao
+        validateBorrowLimit(customer, 1);
         BookCopyEntity availableCopy = reserveBookCopy(book.getId(), customer);
 
         // 4. Create Order and generate Response
@@ -113,11 +114,10 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
             baseDate = LocalDate.now();
         }
 
-        // Create extension
+        // CN-DG04, CN-TT08: tạo yêu cầu gia hạn và chuyển phiếu sang Chờ gia hạn, chờ thủ thư duyệt
         createBorrowExtension(order, baseDate.plusDays(request.getDurationInDays()));
-
-        // Tự động duyệt gia hạn luôn (không qua bước thanh toán)
-        adminBorrowService.processRenewal(order.getOrderCode(), new library.dto.admin.AdminRenewalRequestDto(true));
+        order.requestExtension();
+        borrowOrderRepository.save(order);
 
         systemLogService.logAction("Yêu cầu gia hạn", "Người dùng yêu cầu gia hạn đơn mượn: " + order.getOrderCode() + " thêm " + request.getDurationInDays() + " ngày.");
         cacheInvalidationService.evictDashboardCaches();
@@ -158,7 +158,8 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
         validationHelper.validateBorrowDatesAndGetDays(request.getPickupDate(), request.getReturnDate());
         BigDecimal rentalFee = feeCalculatorService.calculateRentalFee(request.getPickupDate(), request.getReturnDate(), 1);
 
-        // Validate book availability and get a copy
+        // QT-09: kiểm tra hạn mức số sách, rồi tạm giữ một bản sao
+        validateBorrowLimit(customer, 1);
         BookCopyEntity availableCopy = reserveBookCopy(book.getId(), customer);
 
         // Create Order and generate Response
@@ -207,21 +208,17 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
             throw new CustomBusinessException("Bạn không có quyền hủy phiếu mượn này", HttpStatus.FORBIDDEN);
         }
 
-        if (borrowOrder.getStatus() != BorrowOrderStatus.PENDING && borrowOrder.getStatus() != BorrowOrderStatus.READY) {
-            throw new CustomBusinessException("Chỉ có thể hủy phiếu đang chờ duyệt hoặc chờ lấy sách", HttpStatus.BAD_REQUEST);
-        }
-
-        borrowOrder.setStatus(BorrowOrderStatus.CANCELLED);
+        borrowOrder.cancel();
         borrowOrderRepository.save(borrowOrder);
 
         java.util.List<BorrowOrderDetailEntity> details = borrowOrderDetailRepository.findByBorrowOrder(borrowOrder);
         for (BorrowOrderDetailEntity detail : details) {
-            detail.setStatus(BorrowOrderDetailStatus.CANCELLED);
+            detail.cancel();
             borrowOrderDetailRepository.save(detail);
 
             BookCopyEntity copy = detail.getBookCopy();
             if (copy != null) {
-                copy.setStatus(BookCopyStatus.AVAILABLE);
+                copy.release();
                 bookCopyRepository.save(copy);
             }
         }
@@ -286,7 +283,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
                 responseBuilder.paymentUrl(paymentUrl);
                 log.info("VNPay payment URL generated for orderCode={}", orderCode);
             } else {
-                payment.setPaymentStatus(PaymentStatus.SUCCESS);
+                payment.markSuccess();
                 paymentRepository.save(payment);
                 responseBuilder.paymentStatus(PaymentStatus.SUCCESS);
                 
@@ -315,6 +312,19 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
         });
     }
 
+    /** QT-09: tổng số bản sao trên mọi phiếu còn hiệu lực cộng số sắp mượn không vượt quá số sách mượn tối đa. */
+    private void validateBorrowLimit(CustomerEntity customer, int newBooks) {
+        Integer policyMax = feeCalculatorService.getActivePolicy().getMaxBooks();
+        int maxBooks = policyMax != null ? policyMax : 5;
+        long activeBooks = customer != null && customer.getId() != null
+                ? borrowOrderDetailRepository.countActiveCopiesByCustomerId(customer.getId())
+                : 0;
+        if (activeBooks + newBooks > maxBooks) {
+            throw new CustomBusinessException("Bạn đang mượn " + activeBooks + " quyển, tổng số sách mượn không được vượt quá "
+                    + maxBooks + " quyển", HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private BookCopyEntity reserveBookCopy(Integer bookId, CustomerEntity customer) {
         boolean hasNotifiedReservation = false;
         if (customer != null && customer.getId() != null) {
@@ -330,7 +340,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
                 java.util.List<ReservationEntity> reservations = reservationRepository.findByCustomerIdAndBookId(customer.getId(), bookId);
                 for (ReservationEntity res : reservations) {
                     if (res.getStatus() == ReservationStatus.NOTIFIED) {
-                        res.setStatus(ReservationStatus.COMPLETED);
+                        res.complete();
                         reservationRepository.save(res);
                         break;
                     }
@@ -346,8 +356,8 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
             throw new CustomBusinessException("Hiện không còn bản sao sách nào có thể mượn", HttpStatus.BAD_REQUEST);
         }
 
-        // Reserve the copy
-        availableCopy.setStatus(BookCopyStatus.MAINTENANCE); 
+        // Tạm giữ bản sao cho phiếu online (Bảng 2.9)
+        availableCopy.hold();
         return bookCopyRepository.save(availableCopy);
     }
 

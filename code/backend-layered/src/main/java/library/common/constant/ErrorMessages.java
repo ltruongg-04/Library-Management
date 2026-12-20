@@ -27,6 +27,11 @@ public final class ErrorMessages {
     public static final String NOT_FOUND_ACCOUNT = "Không tìm thấy tài khoản";
     public static final String NOT_FOUND_BOOK = "Không tìm thấy sách";
     public static final String NOT_FOUND_BOOK_BY_ID = "Không tìm thấy sách với ID: ";
+    public static final String QR_CODE_INVALID = "Mã QR không hợp lệ hoặc không đọc được nội dung";
+    public static final String QR_CODE_NOT_FOUND = "Mã QR không tương ứng với bản sao sách nào: ";
+    public static final String QR_CODE_DUPLICATED = "Bản sao sách bị quét trùng trong cùng một phiếu: ";
+    public static final String QR_COPY_NOT_BORROWED = "Bản sao sách không được ghi nhận đang mượn: ";
+    public static final String QR_ORDER_NOT_ACTIVE = "Phiếu mượn chứa bản sao này không ở trạng thái cho phép trả sách: ";
     public static final String NOT_FOUND_BOOK_COPY = "Không tìm thấy bản sao sách";
     public static final String NOT_FOUND_BOOK_COPY_BY_ID = "Không tìm thấy bản sao sách: ";
     public static final String NOT_FOUND_BOOK_COPY_IN_ORDER = "Không tìm thấy bản sao sách trong phiếu mượn này";

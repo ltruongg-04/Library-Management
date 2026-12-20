@@ -24,7 +24,6 @@ function getCategoryIconByIndex(index: number) {
 
 export default function CategoryExplorer() {
     const [categories, setCategories] = useState<Category[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
         const fetchCategories = async () => {
@@ -33,14 +32,12 @@ export default function CategoryExplorer() {
                 setCategories(data.slice(0, 8)); // Top 8 categories
             } catch {
                 // Silently fallback if category fetch fails
-            } finally {
-                setIsLoading(false);
             }
         };
         fetchCategories();
     }, []);
 
-    if (isLoading && categories.length === 0) return null;
+    if (categories.length === 0) return null;
 
     return (
         <section className="mx-auto my-12 max-w-[1440px] px-4 lg:px-8">
@@ -60,7 +57,7 @@ export default function CategoryExplorer() {
                 {categories.map((category, index) => (
                     <Link
                         key={category.id}
-                        href={`/sach?category=${encodeURIComponent(category.name)}`}
+                        href={`/sach?category=${category.id}`}
                         className="group flex items-center gap-3.5 rounded-xl border border-outline-variant/30 bg-surface p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
                     >
                         <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-surface-variant/50 transition-colors group-hover:bg-primary/10 dark:bg-slate-800">

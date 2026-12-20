@@ -7,12 +7,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UI_TEXT } from "@/constants/ui-text";
 import { bookService } from "@/services/book";
+import { categoryService } from "@/services/category";
 import type { BookListItem } from "@/types/book";
 
 export default function HeroSection() {
     const router = useRouter();
     const [query, setQuery] = useState("");
     const [books, setBooks] = useState<BookListItem[]>([]);
+    const [suggestions, setSuggestions] = useState<{ id: number; name: string }[]>([]);
+
+    // Gợi ý dưới ô tìm kiếm lấy từ danh mục thật của thư viện
+    useEffect(() => {
+        categoryService
+            .getAllCategories()
+            .then((data) => setSuggestions(data.slice(0, 5).map((c) => ({ id: c.id, name: c.name }))))
+            .catch(() => setSuggestions([]));
+    }, []);
 
     useEffect(() => {
         const fetchTrending = async () => {
@@ -84,15 +94,15 @@ export default function HeroSection() {
                         </form>
 
                         {/* Quick Tags */}
-                        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+                        <div className={`mt-3.5 flex flex-wrap items-center gap-1.5 ${suggestions.length === 0 ? "invisible" : ""}`}>
                             <span className="text-xs font-medium text-on-surface-variant dark:text-slate-400">{UI_TEXT.HOME.TRENDING_LABEL}</span>
-                            {UI_TEXT.HOME.HERO_TAGS.map((tag) => (
+                            {suggestions.map((tag) => (
                                 <Link
-                                    key={tag}
-                                    href={`/sach?keyword=${encodeURIComponent(tag)}`}
+                                    key={tag.id}
+                                    href={`/sach?category=${tag.id}`}
                                     className="rounded-full border border-outline-variant/30 bg-surface-container-low px-2.5 py-0.5 text-xs font-medium text-on-surface transition-all hover:border-primary/50 hover:bg-primary/5 hover:text-primary dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-primary/50"
                                 >
-                                    {tag}
+                                    {tag.name}
                                 </Link>
                             ))}
                         </div>
