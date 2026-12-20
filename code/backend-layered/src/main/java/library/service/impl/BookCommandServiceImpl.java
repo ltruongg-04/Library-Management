@@ -1,5 +1,6 @@
 package library.service.impl;
 
+import library.common.constant.ErrorMessages;
 import library.common.exception.CustomBusinessException;
 
 import library.dto.response.BookResponse;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@lombok.extern.slf4j.Slf4j
 public class BookCommandServiceImpl implements library.service.BookCommandService {
 
     private final BookRepository bookRepository;
@@ -44,7 +45,7 @@ public class BookCommandServiceImpl implements library.service.BookCommandServic
 
         if (request.getIsbn() != null && !request.getIsbn().trim().isEmpty()) {
             if (bookRepository.existsByIsbn(request.getIsbn().trim())) {
-                throw new CustomBusinessException("Sách với mã ISBN này đã tồn tại trong thư viện",
+                throw new CustomBusinessException(ErrorMessages.BOOK_ISBN_DUPLICATE,
                         HttpStatus.BAD_REQUEST);
             }
         }
@@ -103,8 +104,13 @@ public class BookCommandServiceImpl implements library.service.BookCommandServic
             return extractObjectKey(trimmedImageUrl);
         }
 
-        // Là URL bên ngoài → upload lên MinIO, trả về object key
-        return fileStorageService.uploadFileFromUrl(trimmedImageUrl);
+        // Là URL bên ngoài → upload lên MinIO, trả về object key (nếu lỗi thì lưu tạm URL gốc để không chặn tạo sách)
+        try {
+            return fileStorageService.uploadFileFromUrl(trimmedImageUrl);
+        } catch (Exception e) {
+            log.warn("Không thể tải ảnh từ URL lên MinIO ({}), giữ lại URL gốc: {}", trimmedImageUrl, e.getMessage());
+            return trimmedImageUrl;
+        }
     }
 
     private boolean isExternalHttpUrl(String imageUrl) {
@@ -140,7 +146,7 @@ public class BookCommandServiceImpl implements library.service.BookCommandServic
     public BookResponse updateBook(Integer id, library.dto.request.BookUpdateRequest request) {
         BookEntity book = bookRepository.findById(id)
                 .orElseThrow(() -> new CustomBusinessException(
-                        "Không tìm thấy sách với ID: " + id,
+                        ErrorMessages.NOT_FOUND_BOOK_BY_ID + id,
                         HttpStatus.NOT_FOUND));
 
         if (request.getTitle() != null) {
@@ -175,7 +181,7 @@ public class BookCommandServiceImpl implements library.service.BookCommandServic
     public void deleteBook(Integer id) {
         BookEntity book = bookRepository.findById(id)
                 .orElseThrow(() -> new CustomBusinessException(
-                        "Không tìm thấy sách với ID: " + id,
+                        ErrorMessages.NOT_FOUND_BOOK_BY_ID + id,
                         HttpStatus.NOT_FOUND));
 
         bookRepository.delete(book);

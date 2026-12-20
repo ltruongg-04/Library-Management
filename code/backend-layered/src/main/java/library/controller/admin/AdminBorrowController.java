@@ -10,9 +10,11 @@ import library.entity.BorrowOrderStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
+@Validated
 @RestController
 @RequestMapping("/api/admin/borrows")
 @RequiredArgsConstructor
@@ -21,6 +23,7 @@ public class AdminBorrowController {
     private final AdminBorrowService adminBorrowService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<ApiResponse<List<AdminBorrowOrderDto>>> getAllBorrows(
             @RequestParam(required = false) String status,
             @RequestParam(required = false, defaultValue = "ALL") String customerType,
@@ -68,7 +71,15 @@ public class AdminBorrowController {
         return ResponseEntity.ok(ApiResponse.success("Xác nhận giao sách thành công", null));
     }
 
+    @GetMapping("/lookup-by-copy")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<ApiResponse<library.dto.admin.CopyBorrowLookupDto>> lookupByCopy(@RequestParam String barcode) {
+        library.dto.admin.CopyBorrowLookupDto result = adminBorrowService.findActiveOrderByCopyBarcode(barcode);
+        return ResponseEntity.ok(ApiResponse.success("Tìm thấy phiếu mượn chứa bản sao", result));
+    }
+
     @GetMapping("/{orderCode}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<ApiResponse<library.dto.admin.AdminBorrowOrderDetailDto>> getBorrowOrderDetail(@PathVariable String orderCode) {
         library.dto.admin.AdminBorrowOrderDetailDto detail = adminBorrowService.getBorrowOrderDetail(orderCode);
         return ResponseEntity.ok(ApiResponse.success("Lấy chi tiết lượt mượn thành công", detail));

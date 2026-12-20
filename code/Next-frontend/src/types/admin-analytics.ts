@@ -14,6 +14,7 @@ export interface TrendData {
     borrowed: number[];
     returned: number[];
     overdue: number[];
+    revenue: number[];
 }
 
 export interface StatCardData {
@@ -21,7 +22,7 @@ export interface StatCardData {
     value: string;
     icon: LucideIcon;
     trend?: string;
-    tone: "books" | "available" | "borrowed" | "danger" | "members" | "requests";
+    tone: "books" | "available" | "borrowed" | "danger" | "members" | "requests" | "revenue";
 }
 
 export interface LibraryStatusData {
@@ -52,17 +53,10 @@ export interface ActivityData {
     color: string;
 }
 
-export interface InsightsData {
-    borrowChange: string;
-    category: string;
-    traffic: string;
-}
-
 export interface AnalyticsData {
     statCards: StatCardData[];
     libraryStatus: LibraryStatusData;
     categories: CategoryData[];
     borrowedBooks: BorrowedBookData[];
     recentActivities: ActivityData[];
-    insights: InsightsData;
 }

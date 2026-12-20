@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, ClipboardList, LibraryBig, ShoppingBasket, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, ClipboardList, LibraryBig, ShoppingBasket, Users, Wallet } from "lucide-react";
 import AdminBreadcrumb from "@/components/features/admin/AdminBreadcrumb";
 import AnalyticsExportControls, { type AnalyticsExportData } from "@/components/features/admin/analytics/AnalyticsExportControls";
 import { ANALYTICS_TEXT, getCurrentMonthRange } from "@/constants/admin/analytics";
@@ -9,7 +9,7 @@ import { ADMIN_UI } from "@/constants/ui-text/admin";
 import { type DashboardStats, adminDashboardService } from "@/services/adminDashboard";
 import type { AnalyticsData, MonthRangeSelection, TrendData } from "@/types/admin-analytics";
 import { MonthRangeControls, formatMonthPickerValue, monthToAbsoluteIndex, normalizeMonthRange } from "./AnalyticsMonthControls";
-import { AiInsights, BorrowingTrend, LibraryStatus, MostBorrowedBooks, RecentActivities, StatCard, TopCategories } from "./AnalyticsSections";
+import { BorrowingTrend, LibraryStatus, MostBorrowedBooks, RecentActivities, RevenueTrend, StatCard, TopCategories } from "./AnalyticsSections";
 
 const ACTIVITY_COLORS = ["border-blue-500", "border-green-500", "border-red-500", "border-yellow-500", "border-purple-500"];
 const MONTH_RANGE_REFRESH_MS = 60_000;
@@ -30,9 +30,12 @@ function areMonthRangesEqual(first: MonthRangeSelection, second: MonthRangeSelec
 }
 
 function buildAnalyticsFromStats(stats: DashboardStats): AnalyticsData {
-    const totalCopies = stats.totalBooks;
-    const borrowed = stats.totalBorrowOrders > 0 ? Math.min(stats.totalBorrowOrders, totalCopies) : 0;
+    const counts = stats.copyStatusCounts || {};
+    const count = (status: string) => counts[status] ?? 0;
+    const totalCopies = stats.totalCopies ?? 0;
+    const borrowed = stats.borrowedCopies ?? 0;
     const available = stats.totalAvailableBooks;
+    const percent = (value: number) => (totalCopies > 0 ? Math.round((value / totalCopies) * 100) : 0);
     const maxCategoryValue = Math.max(1, ...(stats.categories || []).map((category) => category.value));
 
     return {
@@ -43,12 +46,20 @@ function buildAnalyticsFromStats(stats: DashboardStats): AnalyticsData {
             { label: ADMIN_UI.ANALYTICS.OVERDUE_BOOKS, value: stats.overdueBooks.toLocaleString("vi-VN"), icon: AlertTriangle, tone: "danger", trend: "" },
             { label: ADMIN_UI.ANALYTICS.READERS, value: stats.totalCustomers.toLocaleString("vi-VN"), icon: Users, tone: "members", trend: "" },
             { label: ADMIN_UI.ANALYTICS.REQUESTS, value: stats.pendingApprovals.toLocaleString("vi-VN"), icon: ClipboardList, tone: "requests", trend: "" },
+            {
+                label: ADMIN_UI.ANALYTICS.REVENUE,
+                value: new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(stats.revenueThisMonth ?? 0),
+                icon: Wallet,
+                tone: "revenue",
+                trend: "",
+            },
         ],
+        // Tỷ lệ bản sao theo trạng thái Bảng 2.9
         libraryStatus: {
-            available: available > 0 ? Math.round((available / Math.max(totalCopies, 1)) * 100) : 0,
-            borrowing: totalCopies > 0 ? Math.round(((totalCopies - available) / totalCopies) * 100) : 0,
-            reserved: 0,
-            maintenance: 0,
+            available: percent(count("AVAILABLE")),
+            borrowing: percent(count("BORROWED")),
+            reserved: percent(count("ON_HOLD") + count("RESERVED")),
+            maintenance: percent(count("DAMAGED") + count("LOST")),
         },
         categories: (stats.categories || []).map((category, index) => ({
             label: category.label,
@@ -68,11 +79,6 @@ function buildAnalyticsFromStats(stats: DashboardStats): AnalyticsData {
             time: activity.createdAt,
             color: ACTIVITY_COLORS[index % ACTIVITY_COLORS.length],
         })),
-        insights: {
-            borrowChange: `${stats.booksBorrowedToday} đơn hôm nay`,
-            category: stats.categories?.[0]?.label || "—",
-            traffic: stats.borrowedBooks?.[0]?.title || "—",
-        },
     };
 }
 
@@ -93,6 +99,7 @@ function buildTrendDataFromStats(monthRange: MonthRangeSelection, stats: Dashboa
         borrowed: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.borrowed ?? 0),
         returned: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.returned ?? 0),
         overdue: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.overdue ?? 0),
+        revenue: points.map((point) => trendLookup.get(`${point.year}-${String(point.month).padStart(2, "0")}`)?.revenue ?? 0),
     };
 }
 
@@ -145,7 +152,6 @@ export default function ThongKePage() {
               categories: [],
               borrowedBooks: [],
               recentActivities: [],
-              insights: { borrowChange: "—", category: "—", traffic: "—" },
           };
 
     const isCurrentMonthRange =
@@ -191,7 +197,7 @@ export default function ThongKePage() {
                     </div>
                 ) : (
                     <>
-                        <section className="grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" aria-label={ANALYTICS_TEXT.SUMMARY_LABEL}>
+                        <section className="grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" aria-label={ANALYTICS_TEXT.SUMMARY_LABEL}>
                             {activeData.statCards.map((card) => (
                                 <StatCard key={card.label} {...card} />
                             ))}
@@ -211,7 +217,7 @@ export default function ThongKePage() {
                             <RecentActivities activities={activeData.recentActivities} />
                         </section>
 
-                        <AiInsights insights={activeData.insights} />
+                        <RevenueTrend labels={trendData.labels} revenue={trendData.revenue} />
                     </>
                 )}
             </main>

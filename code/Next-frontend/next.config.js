@@ -5,8 +5,8 @@ const backendHostname = new URL(backendUrl).hostname;
 
 const nextConfig = {
     reactStrictMode: true,
-    swcMinify: true,
-    output: "standalone",
+    // Chỉ bật standalone khi build Docker (Dockerfile đặt NEXT_OUTPUT=standalone); Vercel/Netlify giữ mặc định
+    ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
     // 🔄 Proxy API requests to backend to avoid CORS issues during development
     async rewrites() {
         return [
@@ -62,6 +62,34 @@ const nextConfig = {
             {
                 protocol: "https",
                 hostname: "minio.84.247.131.42.nip.io",
+            },
+            {
+                protocol: "https",
+                hostname: "minio.luminalib.duckdns.org",
+            },
+            {
+                protocol: "https",
+                hostname: "cdn1.fahasa.com",
+            },
+            {
+                protocol: "https",
+                hostname: "**.fahasa.com",
+            },
+            {
+                protocol: "https",
+                hostname: "salt.tikicdn.com",
+            },
+            {
+                protocol: "https",
+                hostname: "vcdn.tikicdn.com",
+            },
+            {
+                protocol: "https",
+                hostname: "**.tikicdn.com",
+            },
+            {
+                protocol: "https",
+                hostname: "books.google.com",
             },
         ],
     },

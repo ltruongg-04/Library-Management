@@ -1,6 +1,7 @@
 package library.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Index;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -16,7 +17,10 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "notifications")
+@Table(name = "notifications",
+    indexes = {
+        @Index(name = "idx_notifications_user_read", columnList = "user_id,read_at")
+    })
 @Getter
 @Setter
 @NoArgsConstructor

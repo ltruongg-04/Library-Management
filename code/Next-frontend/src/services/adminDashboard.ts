@@ -19,7 +19,14 @@ export interface DashboardStats {
     recentActivities: RecentActivity[];
     categories: Array<{ label: string; value: number }>;
     borrowedBooks: Array<{ title: string; author: string; borrows: number; status: string }>;
-    monthlyTrends: Array<{ month: string; borrowed: number; returned: number; overdue: number }>;
+    monthlyTrends: Array<{ month: string; borrowed: number; returned: number; overdue: number; revenue: number }>;
+    /** Tổng số bản sao và số bản sao đang mượn (totalBooks là số đầu sách). */
+    totalCopies: number;
+    borrowedCopies: number;
+    /** Số bản sao theo trạng thái Bảng 2.9: AVAILABLE, ON_HOLD, BORROWED, RESERVED, DAMAGED, LOST. */
+    copyStatusCounts: Record<string, number>;
+    /** Doanh thu tháng hiện tại (VNĐ). */
+    revenueThisMonth: number;
 }
 
 export const adminDashboardService = {

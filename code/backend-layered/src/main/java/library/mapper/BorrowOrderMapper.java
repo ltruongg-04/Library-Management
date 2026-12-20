@@ -4,11 +4,11 @@ import library.dto.borrow.BorrowOrderDetailResponseDto;
 import library.dto.borrow.UserBorrowDetailDto;
 import library.dto.borrow.UserBorrowHistoryDto;
 import library.entity.*;
+import library.repository.BookReturnRepository;
 import library.repository.BorrowExtensionRepository;
 import library.repository.PaymentRepository;
 import library.service.FeeCalculatorService;
 import library.service.FileStorageService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -19,20 +19,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 
+import lombok.RequiredArgsConstructor;
+
 @Component
+@RequiredArgsConstructor
 public class BorrowOrderMapper {
 
-    @Autowired
-    protected PaymentRepository paymentRepository;
-
-    @Autowired
-    protected BorrowExtensionRepository borrowExtensionRepository;
-
-    @Autowired
-    protected FeeCalculatorService feeCalculatorService;
-
-    @Autowired
-    protected FileStorageService fileStorageService;
+    private final PaymentRepository paymentRepository;
+    private final BorrowExtensionRepository borrowExtensionRepository;
+    private final BookReturnRepository bookReturnRepository;
+    private final FeeCalculatorService feeCalculatorService;
+    private final FileStorageService fileStorageService;
 
     // ----- To UserBorrowHistoryDto -----
     public UserBorrowHistoryDto toUserBorrowHistoryDto(BorrowOrderEntity order) {
@@ -108,34 +105,37 @@ public class BorrowOrderMapper {
         String actualReturnDateStr = order.getActualReturnDate() != null ? order.getActualReturnDate().format(formatter) : null;
         String reminderDateStr = order.getDueDate() != null ? order.getDueDate().minusDays(1).format(formatter) : "";
 
+        // Các khoản đã thu thêm (phí thuê trả trước, quyết toán khi trả sách) và đã hoàn lại cho độc giả
         BigDecimal totalPaidOnline = BigDecimal.ZERO;
         BigDecimal onlineDeposit = BigDecimal.ZERO;
+        BigDecimal totalRefunded = BigDecimal.ZERO;
         List<PaymentEntity> successfulPayments = paymentRepository.findByBorrowOrderIdAndPaymentStatus(order.getId(), PaymentStatus.SUCCESS);
         for (PaymentEntity p : successfulPayments) {
             if (p.getPaymentType() == PaymentType.RENTAL_FEE || p.getPaymentType() == PaymentType.FINE) {
                 totalPaidOnline = totalPaidOnline.add(p.getAmount());
             } else if (p.getPaymentType() == PaymentType.DEPOSIT) {
                 onlineDeposit = onlineDeposit.add(p.getAmount());
+            } else if (p.getPaymentType() == PaymentType.REFUND) {
+                totalRefunded = totalRefunded.add(p.getAmount());
             }
+        }
+
+        // Phạt trễ hạn và tiền đền hư hỏng/mất được lưu ở các lượt trả sách, không nằm trong totalFee của phiếu
+        BigDecimal returnFines = BigDecimal.ZERO;
+        for (BookReturnEntity bookReturn : bookReturnRepository.findByBorrowOrderId(order.getId())) {
+            if (bookReturn.getTotalFineAmount() != null) returnFines = returnFines.add(bookReturn.getTotalFineAmount());
         }
 
         BigDecimal storedLateFee = order.getTotalFee() != null && order.getSubtotalFee() != null
                 ? order.getTotalFee().subtract(order.getSubtotalFee()) : BigDecimal.ZERO;
         if (storedLateFee.compareTo(BigDecimal.ZERO) < 0) storedLateFee = BigDecimal.ZERO;
 
-        BigDecimal dynamicLateFee = BigDecimal.ZERO;
-        if ((order.getStatus() == BorrowOrderStatus.OVERDUE || order.getStatus() == BorrowOrderStatus.PENDING_RENEWAL) && order.getDueDate() != null) {
-            long unreturnedBooksCount = order.getOrderDetails() != null ? order.getOrderDetails().stream()
-                .filter(d -> d.getStatus() == BorrowOrderDetailStatus.BORROWING || d.getStatus() == BorrowOrderDetailStatus.OVERDUE)
-                .count() : 0;
-            BigDecimal lateFeePerBook = feeCalculatorService.calculateOverdueFee(order.getDueDate(), LocalDate.now());
-            dynamicLateFee = lateFeePerBook.multiply(new BigDecimal(unreturnedBooksCount));
-        }
+        BigDecimal dynamicLateFee = calculatePendingLateFee(order);
 
         BigDecimal totalLateFee = storedLateFee.add(dynamicLateFee);
         String lateFeeFormatted = totalLateFee.compareTo(BigDecimal.ZERO) > 0 ? currencyFormatter.format(totalLateFee) : "0 đ";
 
-        BigDecimal currentTotal = (order.getTotalFee() != null ? order.getTotalFee() : BigDecimal.ZERO).add(dynamicLateFee);
+        BigDecimal currentTotal = (order.getTotalFee() != null ? order.getTotalFee() : BigDecimal.ZERO).add(dynamicLateFee).add(returnFines);
         String rentalFeeFormatted = order.getSubtotalFee() != null ? currencyFormatter.format(order.getSubtotalFee()) : "0 đ";
 
         BigDecimal actualDepositHeld;
@@ -151,7 +151,7 @@ public class BorrowOrderMapper {
             rentalFeeFormatted = "0 đ";
         }
 
-        BigDecimal libraryHolds = actualDepositHeld.add(totalPaidOnline);
+        BigDecimal libraryHolds = actualDepositHeld.add(totalPaidOnline).subtract(totalRefunded);
         BigDecimal totalToDisplay = currentTotal.subtract(libraryHolds).max(BigDecimal.ZERO);
 
         BigDecimal settlementAmount;
@@ -180,8 +180,19 @@ public class BorrowOrderMapper {
                         .author(getAuthorName(book))
                         .status(bookStatus)
                         .imgSrc(book != null ? fileStorageService.resolveFullUrl(book.getImageUrl()) : null)
+                        .bookId(book != null ? book.getId() : null)
+                        .barcode(detail.getBookCopy() != null ? detail.getBookCopy().getBarcode() : null)
                         .build());
             }
+        }
+
+        List<BorrowOrderDetailResponseDto.ExtensionItemDto> extensions = new ArrayList<>();
+        for (BorrowExtensionEntity ext : borrowExtensionRepository.findByBorrowOrderIdAndStatusOrderByApprovedAtAsc(order.getId(), BorrowExtensionStatus.APPROVED)) {
+            extensions.add(BorrowOrderDetailResponseDto.ExtensionItemDto.builder()
+                    .approvedDate(ext.getApprovedAt() != null ? ext.getApprovedAt().toLocalDate().format(formatter)
+                            : (ext.getRequestedAt() != null ? ext.getRequestedAt().toLocalDate().format(formatter) : null))
+                    .newDueDate(ext.getRequestedDueDate() != null ? ext.getRequestedDueDate().format(formatter) : null)
+                    .build());
         }
 
         String customerName = order.getCustomer() != null && order.getCustomer().getFullName() != null ? order.getCustomer().getFullName() : "Chưa cập nhật";
@@ -219,6 +230,14 @@ public class BorrowOrderMapper {
                 .books(bookItems)
                 .extensionCount((int) extensionCount)
                 .overdueDays(overdueDays)
+                .orderDate(order.getCreatedAt() != null ? order.getCreatedAt().toLocalDate().format(formatter) : null)
+                .pickupDate(order.getPickupDate() != null ? order.getPickupDate().format(formatter) : null)
+                .pickedUpDate(order.getBorrowDate() != null ? order.getBorrowDate().format(formatter) : null)
+                .dueDateIso(order.getDueDate() != null ? order.getDueDate().toString() : null)
+                .extensions(extensions)
+                .maxExtensions(feeCalculatorService.getActivePolicy().getMaxExtensions() != null
+                        ? feeCalculatorService.getActivePolicy().getMaxExtensions() : 2)
+                .returnFine(order.getStatus() == BorrowOrderStatus.CANCELLED ? "0 đ" : currencyFormatter.format(returnFines))
                 .build();
     }
 
@@ -248,16 +267,7 @@ public class BorrowOrderMapper {
                 ? order.getTotalFee().subtract(order.getSubtotalFee()) : BigDecimal.ZERO;
         if (storedLateFee.compareTo(BigDecimal.ZERO) < 0) storedLateFee = BigDecimal.ZERO;
 
-        BigDecimal dynamicLateFee = BigDecimal.ZERO;
-        if (order.getStatus() == BorrowOrderStatus.OVERDUE || order.getStatus() == BorrowOrderStatus.PENDING_RENEWAL ||
-                (order.getStatus() == BorrowOrderStatus.BORROWED && order.getDueDate() != null && LocalDate.now().isAfter(order.getDueDate()))) {
-            LocalDate compareDate = order.getActualReturnDate() != null ? order.getActualReturnDate() : LocalDate.now();
-            long unreturnedBooksCount = order.getOrderDetails() != null ? order.getOrderDetails().stream()
-                .filter(d -> d.getStatus() == BorrowOrderDetailStatus.BORROWING || d.getStatus() == BorrowOrderDetailStatus.OVERDUE)
-                .count() : 0;
-            BigDecimal lateFeePerBook = feeCalculatorService.calculateOverdueFee(order.getDueDate(), compareDate);
-            dynamicLateFee = lateFeePerBook.multiply(new BigDecimal(unreturnedBooksCount));
-        }
+        BigDecimal dynamicLateFee = calculatePendingLateFee(order);
         
         BigDecimal totalLateFee = storedLateFee.add(dynamicLateFee);
         String lateFeeFormatted = totalLateFee.compareTo(BigDecimal.ZERO) > 0 ? "+" + currencyFormatter.format(totalLateFee) : "0 đ";
@@ -269,7 +279,27 @@ public class BorrowOrderMapper {
 
         long extensionCount = borrowExtensionRepository.countByBorrowOrderIdAndStatus(order.getId(), BorrowExtensionStatus.APPROVED);
 
+        java.util.List<String> bookTitles = new java.util.ArrayList<>();
+        java.util.List<String> coverImages = new java.util.ArrayList<>();
+        if (order.getOrderDetails() != null) {
+            for (var detail : order.getOrderDetails()) {
+                BookEntity detailBook = getBookFromDetail(detail);
+                bookTitles.add(getBookTitle(detailBook));
+                if (coverImages.size() < 3 && detailBook != null && detailBook.getImageUrl() != null) {
+                    coverImages.add(fileStorageService.resolveFullUrl(detailBook.getImageUrl()));
+                }
+            }
+        }
+        String orderDateStr = order.getCreatedAt() != null ? order.getCreatedAt().toLocalDate().format(formatter) : borrowDateStr;
+        String pickupDateStr = order.getPickupDate() != null ? order.getPickupDate().format(formatter) : null;
+
         return library.dto.borrow.BorrowHistoryResponseDto.builder()
+                .orderDate(orderDateStr)
+                .pickupDate(pickupDateStr)
+                .bookCount(bookTitles.size())
+                .bookTitles(bookTitles)
+                .coverImages(coverImages)
+                .lateFeeAmount(totalLateFee)
                 .id(order.getOrderCode())
                 .title(title)
                 .author(author)
@@ -286,6 +316,22 @@ public class BorrowOrderMapper {
     }
 
     // ----- Helper Methods -----
+    /**
+     * Phí phạt trễ hạn tạm tính cho các cuốn chưa trả. Tính theo hạn trả chứ không theo trạng thái phiếu,
+     * vì không có tác vụ nền nào tự chuyển phiếu BORROWED sang OVERDUE.
+     */
+    protected BigDecimal calculatePendingLateFee(BorrowOrderEntity order) {
+        java.util.Set<BorrowOrderStatus> active = java.util.EnumSet.of(BorrowOrderStatus.BORROWED, BorrowOrderStatus.OVERDUE,
+                BorrowOrderStatus.PENDING_RENEWAL, BorrowOrderStatus.PARTIALLY_RETURNED);
+        if (!active.contains(order.getStatus()) || order.getDueDate() == null || !LocalDate.now().isAfter(order.getDueDate())) {
+            return BigDecimal.ZERO;
+        }
+        long unreturnedBooksCount = order.getOrderDetails() != null ? order.getOrderDetails().stream()
+                .filter(d -> d.getStatus() == BorrowOrderDetailStatus.BORROWING || d.getStatus() == BorrowOrderDetailStatus.OVERDUE)
+                .count() : 0;
+        return feeCalculatorService.calculateOverdueFee(order.getDueDate(), LocalDate.now()).multiply(new BigDecimal(unreturnedBooksCount));
+    }
+
     protected String resolveOrderStatus(BorrowOrderEntity order) {
         if (order.getStatus() == BorrowOrderStatus.BORROWED && order.getDueDate() != null && LocalDate.now().isAfter(order.getDueDate())) {
             return "OVERDUE";

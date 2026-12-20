@@ -8,6 +8,8 @@ import library.entity.UserEntity;
 import library.repository.AssistantRepository;
 import library.repository.BorrowOrderRepository;
 import library.repository.UserRepository;
+import library.repository.BorrowExtensionRepository;
+import library.entity.BorrowExtensionStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,11 +21,23 @@ public class BookReturnValidationHelper {
     private final BorrowOrderRepository borrowOrderRepository;
     private final UserRepository userRepository;
     private final AssistantRepository assistantRepository;
+    private final BorrowExtensionRepository borrowExtensionRepository;
 
     public BorrowOrderEntity validateAndGetBorrowOrder(Integer orderId) {
         BorrowOrderEntity borrowOrder = borrowOrderRepository.findById(orderId)
                 .orElseThrow(() -> new CustomBusinessException("Không tìm thấy phiếu mượn: " + orderId, HttpStatus.NOT_FOUND));
 
+        // Độc giả mang sách trả khi yêu cầu gia hạn còn chờ duyệt: hủy yêu cầu đó và đưa phiếu về trạng thái trước khi yêu cầu
+        if (borrowOrder.getStatus() == BorrowOrderStatus.PENDING_RENEWAL) {
+            if (borrowExtensionRepository != null) {
+                borrowExtensionRepository.findFirstByBorrowOrderIdAndStatusOrderByRequestedAtDesc(borrowOrder.getId(), BorrowExtensionStatus.PENDING)
+                        .ifPresent(ext -> {
+                            ext.reject("Độc giả đã trả sách trước khi yêu cầu được duyệt");
+                            borrowExtensionRepository.save(ext);
+                        });
+            }
+            borrowOrder.rejectExtensionRevertStatus();
+        }
         if (borrowOrder.getStatus() != BorrowOrderStatus.BORROWED && borrowOrder.getStatus() != BorrowOrderStatus.OVERDUE && borrowOrder.getStatus() != BorrowOrderStatus.PARTIALLY_RETURNED) {
             throw new CustomBusinessException("Phiếu mượn không ở trạng thái đang hoạt động (đang mượn, quá hạn hoặc trả một phần)", HttpStatus.BAD_REQUEST);
         }

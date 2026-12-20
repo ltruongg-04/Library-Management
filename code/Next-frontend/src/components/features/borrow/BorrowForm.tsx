@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { Captcha } from "@/components/base/captcha";
 import { MaterialIcon } from "@/components/base/material-icon";
 import { UI_TEXT } from "@/constants/ui-text";
 import { BorrowingPolicyDto, getActivePolicy } from "@/services/policy";
@@ -22,6 +23,8 @@ interface BorrowFormProps {
     setPhone?: (phone: string) => void;
     email?: string;
     setEmail?: (email: string) => void;
+    captchaKey?: number;
+    onCaptchaChange?: (token: string | null) => void;
 }
 
 export default function BorrowForm({
@@ -39,6 +42,8 @@ export default function BorrowForm({
     setPhone,
     email,
     setEmail,
+    captchaKey,
+    onCaptchaChange,
 }: BorrowFormProps) {
     const { BORROW } = UI_TEXT;
     const [policy, setPolicy] = useState<BorrowingPolicyDto | null>(null);
@@ -47,7 +52,7 @@ export default function BorrowForm({
         const fetchPolicy = async () => {
             try {
                 const data = await getActivePolicy();
-                setPolicy(data);
+                setPolicy(data ?? null);
             } catch (error) {
                 console.error("Failed to fetch policy:", error);
             }
@@ -124,7 +129,7 @@ export default function BorrowForm({
                                 <input
                                     className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-lowest p-3 font-body-md text-on-surface focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                                     type="text"
-                                    placeholder="Nguyễn Văn A"
+                                    placeholder={BORROW.FORM.GUEST_NAME_PLACEHOLDER}
                                     value={fullName}
                                     onChange={(e) => setFullName?.(e.target.value)}
                                 />
@@ -136,7 +141,7 @@ export default function BorrowForm({
                                 <input
                                     className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-lowest p-3 font-body-md text-on-surface focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                                     type="tel"
-                                    placeholder="0912345678"
+                                    placeholder={BORROW.FORM.GUEST_PHONE_PLACEHOLDER}
                                     value={phone}
                                     onChange={(e) => setPhone?.(e.target.value)}
                                 />
@@ -148,12 +153,13 @@ export default function BorrowForm({
                                 <input
                                     className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-lowest p-3 font-body-md text-on-surface focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                                     type="email"
-                                    placeholder="email@example.com"
+                                    placeholder={BORROW.FORM.GUEST_EMAIL_PLACEHOLDER}
                                     value={email || ""}
                                     onChange={(e) => setEmail?.(e.target.value)}
                                 />
                             </div>
                         </div>
+                        {onCaptchaChange && <Captcha key={captchaKey} onValidate={onCaptchaChange} />}
                     </div>
                 )}
 

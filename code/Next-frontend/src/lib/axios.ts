@@ -28,15 +28,51 @@ const isCaptchaError = (error: unknown): boolean => {
     return typeof message === "string" && message.toLowerCase().includes("captcha");
 };
 
+let cachedSessionToken: { token: string | null; expiresAt: number } | null = null;
+let pendingSessionPromise: Promise<string | null> | null = null;
+
+export function invalidateAuthTokenCache() {
+    cachedSessionToken = null;
+    pendingSessionPromise = null;
+}
+
+export async function getAuthToken(): Promise<string | null> {
+    const now = Date.now();
+    if (cachedSessionToken && cachedSessionToken.expiresAt > now) {
+        return cachedSessionToken.token;
+    }
+
+    if (!pendingSessionPromise) {
+        pendingSessionPromise = getSession()
+            .then((session) => {
+                const token = session?.backendToken || null;
+                cachedSessionToken = {
+                    token,
+                    expiresAt: Date.now() + 10_000, // cache for 10 seconds to avoid spamming /api/auth/session
+                };
+                return token;
+            })
+            .catch(() => null)
+            .finally(() => {
+                pendingSessionPromise = null;
+            });
+    }
+
+    return pendingSessionPromise;
+}
+
 // Thêm interceptor cho request để tự động gắn token
 axiosInstance.interceptors.request.use(
     async (config) => {
         // Chỉ tự động lấy session trên client side
         // Trên server side (Server Components), cần truyền token thủ công hoặc tạo một instance riêng
         if (typeof window !== "undefined") {
-            const session = await getSession();
-            if (session?.backendToken) {
-                config.headers.Authorization = `Bearer ${session.backendToken}`;
+            if (isPublicEndpoint(config.url)) {
+                return config;
+            }
+            const token = await getAuthToken();
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
             }
         }
         return config;
@@ -52,9 +88,26 @@ axiosInstance.interceptors.response.use(
         return response;
     },
     async (error) => {
-        const shouldSignOut = typeof window !== "undefined" && error.response?.status === 401 && !isPublicEndpoint(error.config?.url) && !isCaptchaError(error);
+        const originalRequest = error.config;
+        const isAuthError =
+            typeof window !== "undefined" && error.response?.status === 401 && !isPublicEndpoint(originalRequest?.url) && !isCaptchaError(error);
 
-        if (shouldSignOut) {
+        if (isAuthError && originalRequest && !originalRequest._retry) {
+            originalRequest._retry = true;
+            invalidateAuthTokenCache();
+
+            // Thử lấy token mới (getSession() sẽ kích hoạt refreshAccessToken trong NextAuth)
+            const newToken = await getAuthToken();
+            const currentAuth = originalRequest.headers?.Authorization?.toString() || "";
+            const currentToken = currentAuth.startsWith("Bearer ") ? currentAuth.slice(7) : currentAuth;
+
+            if (newToken && newToken !== currentToken) {
+                originalRequest.headers = originalRequest.headers || {};
+                originalRequest.headers.Authorization = `Bearer ${newToken}`;
+                return axiosInstance(originalRequest);
+            }
+
+            // Nếu refresh không thành công hoặc phiên thực sự bị hủy
             const session = await getSession();
             if (session) {
                 console.warn("Phiên đăng nhập hết hạn hoặc không hợp lệ, đang đăng xuất...");
@@ -62,8 +115,6 @@ axiosInstance.interceptors.response.use(
             }
         }
 
-        // Có thể xử lý refresh token ở đây nếu cần gọi api trực tiếp qua axios thay vì NextAuth
-        // Tuy nhiên NextAuth đang xử lý refresh token trong callbacks.jwt rồi.
         return Promise.reject(error);
     },
 );

@@ -10,6 +10,7 @@ import library.service.BorrowOrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 
 import library.dto.request.OtpRequestDto;
 import library.dto.request.GuestBorrowLookupRequest;
@@ -17,6 +18,7 @@ import library.service.OtpService;
 import library.common.exception.CustomBusinessException;
 import org.springframework.http.HttpStatus;
 
+@Validated
 @RestController
 @RequestMapping("/api/public/borrow")
 @RequiredArgsConstructor
@@ -39,7 +41,10 @@ public class PublicBorrowController {
     public ResponseEntity<ApiResponse<BorrowResponseDto>> createGuestBorrowOrder(
             @Valid @RequestBody GuestBorrowRequestDto request,
             HttpServletRequest httpRequest) {
-        
+        if (!reCaptchaService.verifyToken(request.getRecaptchaToken())) {
+            throw new CustomBusinessException("Mã CAPTCHA không hợp lệ. Vui lòng thử lại", HttpStatus.UNAUTHORIZED);
+        }
+
         BorrowResponseDto response = borrowOrderService.createGuestBorrowOrder(request, httpRequest);
         
         return ResponseEntity.ok(ApiResponse.<BorrowResponseDto>builder()
@@ -92,9 +97,10 @@ public class PublicBorrowController {
             if (otp == null || otp.trim().isEmpty()) {
                 throw new CustomBusinessException("Vui lòng cung cấp mã OTP để tra cứu bằng email", HttpStatus.BAD_REQUEST);
             }
-            if (!otpService.validateOtp(identifier, otp)) {
+            if (!otpService.validateOtp(OtpService.Purpose.GUEST_LOOKUP, identifier, otp)) {
                 throw new CustomBusinessException("Mã OTP không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED);
             }
+            otpService.clearOtp(OtpService.Purpose.GUEST_LOOKUP, identifier);
         } else {
             // Tra cứu bằng mã đơn -> Kiểm tra reCAPTCHA
             if (recaptchaToken == null || recaptchaToken.trim().isEmpty()) {

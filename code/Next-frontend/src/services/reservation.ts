@@ -8,6 +8,8 @@ export interface ReservationResponse {
     reservationDate: string;
     status: string;
     queuePosition: number;
+    /** Hạn giữ sách cho người được thông báo; chỉ có khi status là NOTIFIED. */
+    holdUntil?: string | null;
 }
 
 export const reservationService = {

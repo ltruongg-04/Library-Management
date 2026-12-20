@@ -40,4 +40,27 @@ public class BorrowExtensionEntity extends BaseEntity {
 
     @Column(name = "approved_at")
     private LocalDateTime approvedAt;
+
+    // ===== Xử lý yêu cầu gia hạn =====
+
+    public void approve() {
+        requirePending();
+        status = BorrowExtensionStatus.APPROVED;
+        approvedAt = LocalDateTime.now();
+    }
+
+    public void reject(String reason) {
+        requirePending();
+        status = BorrowExtensionStatus.REJECTED;
+        approvedAt = LocalDateTime.now();
+        if (reason != null) {
+            note = reason;
+        }
+    }
+
+    private void requirePending() {
+        if (status != BorrowExtensionStatus.PENDING) {
+            throw new library.common.exception.CustomBusinessException("Yêu cầu gia hạn đã được xử lý");
+        }
+    }
 }

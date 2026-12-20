@@ -1,8 +1,8 @@
 package library.service.impl;
 
 import jakarta.servlet.http.HttpServletRequest;
+import library.common.constant.ErrorMessages;
 import library.common.exception.CustomBusinessException;
-import library.common.utils.VnPayUtil;
 import library.dto.borrow.BorrowRequestDto;
 import library.dto.borrow.BorrowResponseDto;
 
@@ -50,28 +50,28 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
     private final library.service.impl.helper.BorrowOrderValidationHelper validationHelper;
     private final library.service.impl.helper.BorrowOrderPaymentHelper paymentHelper;
 
-    @org.springframework.context.annotation.Lazy
-    @org.springframework.beans.factory.annotation.Autowired
-    private library.service.AdminBorrowService adminBorrowService;
+    private final library.service.AdminBorrowService adminBorrowService;
+    private final library.config.ClientIpResolver clientIpResolver;
 
     @Override
     @Transactional
     public BorrowResponseDto createBorrowOrder(Integer userId, BorrowRequestDto request,
             HttpServletRequest httpRequest) {
         UserEntity user = userRepository.findById(userId)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new CustomBusinessException(ErrorMessages.NOT_FOUND_USER, HttpStatus.NOT_FOUND));
 
         // 1. Get or create customer profile
         CustomerEntity customer = getOrCreateCustomer(user);
 
         BookEntity book = bookRepository.findById(request.getBookId())
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy sách", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new CustomBusinessException(ErrorMessages.NOT_FOUND_BOOK, HttpStatus.NOT_FOUND));
 
         // 2. Validate dates and calculate fee
         validationHelper.validateBorrowDatesAndGetDays(request.getPickupDate(), request.getReturnDate());
         BigDecimal rentalFee = feeCalculatorService.calculateRentalFee(request.getPickupDate(), request.getReturnDate(), 1);
 
-        // 3. Validate book availability and reserve a copy
+        // 3. QT-09: kiểm tra hạn mức số sách, rồi tạm giữ một bản sao
+        validateBorrowLimit(customer, 1);
         BookCopyEntity availableCopy = reserveBookCopy(book.getId(), customer);
 
         // 4. Create Order and generate Response
@@ -94,7 +94,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
     public BorrowResponseDto renewBorrowOrder(String orderCode, Integer userId,
             library.dto.borrow.BorrowExtensionRequestDto request, HttpServletRequest httpRequest) {
         BorrowOrderEntity order = borrowOrderRepository.findByOrderCodeAndCustomerUserId(orderCode, userId)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy phiếu mượn", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new CustomBusinessException(ErrorMessages.NOT_FOUND_BORROW_ORDER, HttpStatus.NOT_FOUND));
 
         validationHelper.validateRenewalConditions(order);
         int maxBorrowDays = feeCalculatorService.getActivePolicy().getMaxBorrowDays() != null
@@ -114,11 +114,10 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
             baseDate = LocalDate.now();
         }
 
-        // Create extension
+        // CN-DG04, CN-TT08: tạo yêu cầu gia hạn và chuyển phiếu sang Chờ gia hạn, chờ thủ thư duyệt
         createBorrowExtension(order, baseDate.plusDays(request.getDurationInDays()));
-
-        // Tự động duyệt gia hạn luôn (không qua bước thanh toán)
-        adminBorrowService.processRenewal(order.getOrderCode(), new library.dto.admin.AdminRenewalRequestDto(true));
+        order.requestExtension();
+        borrowOrderRepository.save(order);
 
         systemLogService.logAction("Yêu cầu gia hạn", "Người dùng yêu cầu gia hạn đơn mượn: " + order.getOrderCode() + " thêm " + request.getDurationInDays() + " ngày.");
         cacheInvalidationService.evictDashboardCaches();
@@ -137,34 +136,30 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
     @Transactional
     public BorrowResponseDto createGuestBorrowOrder(library.dto.borrow.GuestBorrowRequestDto request,
             HttpServletRequest httpRequest) {
-        // Get or create customer profile
-        CustomerEntity customer = customerRepository.findByPhone(request.getPhone()).orElseGet(() -> {
-            return CustomerEntity.builder()
+        // Người gửi chưa xác minh SĐT nên chỉ được dùng hồ sơ cũ, không được sửa: đổi email ở đây
+        // sẽ cho phép xem các phiếu của chủ SĐT qua luồng tra cứu bằng email + OTP
+        CustomerEntity customer = customerRepository.findByPhone(request.getPhone()).orElse(null);
+        if (customer == null) {
+            customer = customerRepository.save(CustomerEntity.builder()
                     .user(null)
                     .fullName(request.getFullName() != null && !request.getFullName().trim().isEmpty() ? request.getFullName() : "Khách vãng lai")
                     .phone(request.getPhone())
                     .email(request.getEmail())
                     .address("Chưa cập nhật")
-                    .build();
-        });
-
-        // Update customer details if provided
-        if (request.getFullName() != null && !request.getFullName().trim().isEmpty()) {
-            customer.setFullName(request.getFullName());
+                    .build());
+        } else if (customer.getUser() != null) {
+            throw new CustomBusinessException("Số điện thoại này đã gắn với một tài khoản. Vui lòng đăng nhập để mượn sách.", HttpStatus.CONFLICT);
         }
-        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
-            customer.setEmail(request.getEmail());
-        }
-        customer = customerRepository.save(customer);
 
         BookEntity book = bookRepository.findById(request.getBookId())
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy sách", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new CustomBusinessException(ErrorMessages.NOT_FOUND_BOOK, HttpStatus.NOT_FOUND));
 
         // Validate dates
         validationHelper.validateBorrowDatesAndGetDays(request.getPickupDate(), request.getReturnDate());
         BigDecimal rentalFee = feeCalculatorService.calculateRentalFee(request.getPickupDate(), request.getReturnDate(), 1);
 
-        // Validate book availability and get a copy
+        // QT-09: kiểm tra hạn mức số sách, rồi tạm giữ một bản sao
+        validateBorrowLimit(customer, 1);
         BookCopyEntity availableCopy = reserveBookCopy(book.getId(), customer);
 
         // Create Order and generate Response
@@ -179,18 +174,15 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
         );
         cacheInvalidationService.evictBookCaches();
 
-        // Send confirmation email if email is provided
-        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
-            String emailName = (request.getFullName() != null && !request.getFullName().trim().isEmpty()) 
-                                ? request.getFullName() : customer.getFullName();
-            
+        // Gửi tới email trong hồ sơ, không gửi tới email chưa xác minh trong request
+        if (customer.getEmail() != null && !customer.getEmail().trim().isEmpty()) {
             java.text.NumberFormat currencyFormatter = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.of("vi", "VN"));
             String formattedRentalFee = currencyFormatter.format(rentalFee);
             String formattedDepositPrice = currencyFormatter.format(book.getDepositPrice() != null ? book.getDepositPrice() : BigDecimal.ZERO);
 
             emailService.sendGuestBorrowConfirmationEmail(
-                    request.getEmail(),
-                    emailName,
+                    customer.getEmail(),
+                    customer.getFullName(),
                     response.getOrderCode(),
                     request.getPickupDate(),
                     request.getReturnDate(),
@@ -210,27 +202,23 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
     @Transactional
     public void cancelBorrowOrder(String orderCode, Integer userId) {
         BorrowOrderEntity borrowOrder = borrowOrderRepository.findByOrderCode(orderCode)
-                .orElseThrow(() -> new CustomBusinessException("Không tìm thấy phiếu mượn", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new CustomBusinessException(ErrorMessages.NOT_FOUND_BORROW_ORDER, HttpStatus.NOT_FOUND));
 
         if (borrowOrder.getCustomer() == null || borrowOrder.getCustomer().getUser() == null || !borrowOrder.getCustomer().getUser().getId().equals(userId)) {
             throw new CustomBusinessException("Bạn không có quyền hủy phiếu mượn này", HttpStatus.FORBIDDEN);
         }
 
-        if (borrowOrder.getStatus() != BorrowOrderStatus.PENDING && borrowOrder.getStatus() != BorrowOrderStatus.READY) {
-            throw new CustomBusinessException("Chỉ có thể hủy phiếu đang chờ duyệt hoặc chờ lấy sách", HttpStatus.BAD_REQUEST);
-        }
-
-        borrowOrder.setStatus(BorrowOrderStatus.CANCELLED);
+        borrowOrder.cancel();
         borrowOrderRepository.save(borrowOrder);
 
         java.util.List<BorrowOrderDetailEntity> details = borrowOrderDetailRepository.findByBorrowOrder(borrowOrder);
         for (BorrowOrderDetailEntity detail : details) {
-            detail.setStatus(BorrowOrderDetailStatus.CANCELLED);
+            detail.cancel();
             borrowOrderDetailRepository.save(detail);
 
             BookCopyEntity copy = detail.getBookCopy();
             if (copy != null) {
-                copy.setStatus(BookCopyStatus.AVAILABLE);
+                copy.release();
                 bookCopyRepository.save(copy);
             }
         }
@@ -286,7 +274,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
 
         if (paymentMethod == PaymentMethod.VNPAY) {
             if (depositPrice.compareTo(BigDecimal.ZERO) > 0) {
-                String ipAddress = VnPayUtil.getIpAddress(httpRequest);
+                String ipAddress = clientIpResolver.resolve(httpRequest);
                 String paymentUrl = vnPayService.createPaymentUrl(
                         payment.getTransactionCode(),
                         "Thanh toan dat coc don hang " + borrowOrder.getOrderCode(),
@@ -295,7 +283,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
                 responseBuilder.paymentUrl(paymentUrl);
                 log.info("VNPay payment URL generated for orderCode={}", orderCode);
             } else {
-                payment.setPaymentStatus(PaymentStatus.SUCCESS);
+                payment.markSuccess();
                 paymentRepository.save(payment);
                 responseBuilder.paymentStatus(PaymentStatus.SUCCESS);
                 
@@ -324,6 +312,19 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
         });
     }
 
+    /** QT-09: tổng số bản sao trên mọi phiếu còn hiệu lực cộng số sắp mượn không vượt quá số sách mượn tối đa. */
+    private void validateBorrowLimit(CustomerEntity customer, int newBooks) {
+        Integer policyMax = feeCalculatorService.getActivePolicy().getMaxBooks();
+        int maxBooks = policyMax != null ? policyMax : 5;
+        long activeBooks = customer != null && customer.getId() != null
+                ? borrowOrderDetailRepository.countActiveCopiesByCustomerId(customer.getId())
+                : 0;
+        if (activeBooks + newBooks > maxBooks) {
+            throw new CustomBusinessException("Bạn đang mượn " + activeBooks + " quyển, tổng số sách mượn không được vượt quá "
+                    + maxBooks + " quyển", HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private BookCopyEntity reserveBookCopy(Integer bookId, CustomerEntity customer) {
         boolean hasNotifiedReservation = false;
         if (customer != null && customer.getId() != null) {
@@ -339,7 +340,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
                 java.util.List<ReservationEntity> reservations = reservationRepository.findByCustomerIdAndBookId(customer.getId(), bookId);
                 for (ReservationEntity res : reservations) {
                     if (res.getStatus() == ReservationStatus.NOTIFIED) {
-                        res.setStatus(ReservationStatus.COMPLETED);
+                        res.complete();
                         reservationRepository.save(res);
                         break;
                     }
@@ -355,8 +356,8 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
             throw new CustomBusinessException("Hiện không còn bản sao sách nào có thể mượn", HttpStatus.BAD_REQUEST);
         }
 
-        // Reserve the copy
-        availableCopy.setStatus(BookCopyStatus.MAINTENANCE); 
+        // Tạm giữ bản sao cho phiếu online (Bảng 2.9)
+        availableCopy.hold();
         return bookCopyRepository.save(availableCopy);
     }
 

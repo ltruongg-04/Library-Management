@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { MaterialIcon } from "@/components/base/material-icon";
 import { UI_TEXT } from "@/constants/ui-text";
+import { MY_RESERVATIONS_PAGE } from "@/constants/ui-text/public/reservations";
 import { API_ERRORS, API_SUCCESS } from "@/constants/ui-text/shared/api";
 import { useAuth } from "@/providers/auth";
 import { favoriteService } from "@/services/favorite";
-import { reservationService } from "@/services/reservation";
+import { type ReservationResponse, reservationService } from "@/services/reservation";
 import type { BookDetail } from "@/types/book";
 import LoginPromptModal from "./LoginPromptModal";
 
@@ -19,7 +20,6 @@ interface BookCoverProps {
 }
 
 export default function BookCover({ book, onOpenReview }: BookCoverProps) {
-    const router = useRouter();
     const { isAuthenticated } = useAuth();
     const isAvailable = book.availableCount > 0;
     const hasCoverImage = book.coverImage && book.coverImage.length > 0;
@@ -27,7 +27,10 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
     const [isFavorite, setIsFavorite] = useState(false);
     const [isLoadingFavorite, setIsLoadingFavorite] = useState(false);
     const [isReserving, setIsReserving] = useState(false);
-    const [userReservationId, setUserReservationId] = useState<number | null>(null);
+    const [userReservation, setUserReservation] = useState<ReservationResponse | null>(null);
+    const userReservationId = userReservation?.id ?? null;
+    // QT-04, QT-26: người đứng đầu hàng đợi đã được thông báo được mượn bản sao đang giữ chỗ cho mình
+    const isHoldingForUser = userReservation?.status === "NOTIFIED";
     const [showLoginPrompt, setShowLoginPrompt] = useState(false);
 
     useEffect(() => {
@@ -47,12 +50,8 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
             if (isAuthenticated && book.id && !isAvailable) {
                 try {
                     const res = await reservationService.getMyReservations(0, 100);
-                    const pendingReservation = res.content.find((r) => r.bookId === book.id && r.status === "PENDING");
-                    if (pendingReservation) {
-                        setUserReservationId(pendingReservation.id);
-                    } else {
-                        setUserReservationId(null);
-                    }
+                    const activeReservation = res.content.find((r) => r.bookId === book.id && (r.status === "PENDING" || r.status === "NOTIFIED"));
+                    setUserReservation(activeReservation ?? null);
                 } catch (error: any) {
                     if (error.response?.status !== 401 && error.response?.status !== 403) {
                         console.error("Failed to check reservation status", error);
@@ -98,7 +97,7 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
         setIsReserving(true);
         try {
             const res = await reservationService.createReservation(book.id);
-            setUserReservationId(res.id);
+            setUserReservation(res);
             toast.success(UI_TEXT.BOOK_DETAIL.RESERVE_SUCCESS.replace("{position}", res.queuePosition.toString()));
         } catch (error: any) {
             console.error("Failed to reserve book", error);
@@ -111,10 +110,11 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
 
     const handleCancelReservation = async () => {
         if (!userReservationId) return;
+        if (isHoldingForUser && !window.confirm(MY_RESERVATIONS_PAGE.CONFIRM_CANCEL_NOTIFIED)) return;
         setIsReserving(true);
         try {
             await reservationService.cancelReservation(userReservationId);
-            setUserReservationId(null);
+            setUserReservation(null);
             toast.success(API_SUCCESS.HOLD_CANCEL_SUCCESS);
         } catch (error: any) {
             console.error("Failed to cancel reservation", error);
@@ -164,18 +164,61 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
                         </span>
                     </div>
                 )}
+
+                {/* Ebook Available Badge */}
+                {book.hasEbook && (
+                    <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-600/90 px-2.5 py-1 text-white shadow-sm backdrop-blur-sm">
+                        <MaterialIcon name="chrome_reader_mode" className="text-[13px]" />
+                        <span className="text-[11px] font-bold">{UI_TEXT.EBOOK_READER.ACTIONS.EBOOK_AVAILABLE}</span>
+                    </div>
+                )}
             </div>
 
             {/* Action Buttons */}
             <div className="mt-2 flex flex-col gap-2">
+                {/* Nút Đọc online sách mềm (nếu sách có file ebook) */}
+                {book.hasEbook && (
+                    <Link
+                        href={`/sach/${book.id}/doc`}
+                        className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-label-caps text-label-caps text-white shadow-sm transition-colors duration-200 hover:bg-emerald-700 active:scale-95 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    >
+                        <MaterialIcon name="chrome_reader_mode" />
+                        {UI_TEXT.EBOOK_READER.ACTIONS.READ_ONLINE}
+                    </Link>
+                )}
+
                 {isAvailable ? (
-                    <button
-                        onClick={() => router.push(`/sach/${book.id}/muon`)}
+                    <Link
+                        href={`/sach/${book.id}/muon`}
                         className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-label-caps text-label-caps text-on-primary shadow-sm transition-colors duration-200 hover:bg-on-primary-fixed-variant active:scale-95 dark:bg-primary-500"
                     >
                         <MaterialIcon name="book" />
                         {UI_TEXT.BOOK_DETAIL.BORROW_NOW}
-                    </button>
+                    </Link>
+                ) : isHoldingForUser ? (
+                    <>
+                        <Link
+                            href={`/sach/${book.id}/muon`}
+                            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-label-caps text-label-caps text-on-primary shadow-sm transition-colors duration-200 hover:bg-on-primary-fixed-variant active:scale-95 dark:bg-primary-500"
+                        >
+                            <MaterialIcon name="book" />
+                            {MY_RESERVATIONS_PAGE.BTN_BORROW}
+                        </Link>
+                        {userReservation?.holdUntil && (
+                            <p className="text-center text-[13px] text-on-surface-variant dark:text-slate-400">
+                                {MY_RESERVATIONS_PAGE.HOLD_UNTIL}
+                                {new Date(userReservation.holdUntil).toLocaleDateString("vi-VN")}
+                            </p>
+                        )}
+                        <button
+                            onClick={handleCancelReservation}
+                            disabled={isReserving}
+                            className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-error px-4 py-2 font-label-caps text-label-caps text-error transition-colors duration-200 hover:bg-error/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <MaterialIcon name="cancel" />
+                            {MY_RESERVATIONS_PAGE.BTN_CANCEL}
+                        </button>
+                    </>
                 ) : userReservationId ? (
                     <button
                         onClick={handleCancelReservation}
@@ -204,14 +247,13 @@ export default function BookCover({ book, onOpenReview }: BookCoverProps) {
                     {isFavorite ? UI_TEXT.BOOK_DETAIL.REMOVE_WISHLIST : UI_TEXT.BOOK_DETAIL.ADD_WISHLIST}
                 </button>
                 {isAvailable ? (
-                    <button
-                        type="button"
-                        onClick={() => router.push(`/sach/${book.id}/doc-tai-thu-vien`)}
+                    <Link
+                        href={`/sach/${book.id}/doc-tai-thu-vien`}
                         className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-secondary bg-transparent px-4 py-2 font-label-caps text-label-caps text-secondary transition-colors duration-200 hover:bg-secondary/10 active:scale-95 dark:border-white dark:text-white dark:hover:bg-white/10"
                     >
                         <MaterialIcon name="local_library" />
                         {UI_TEXT.BOOK_DETAIL.READ_AT_LIBRARY}
-                    </button>
+                    </Link>
                 ) : (
                     <div className="group relative" title={UI_TEXT.BOOK_DETAIL.READ_UNAVAILABLE_HINT}>
                         <button

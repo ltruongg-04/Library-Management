@@ -14,7 +14,7 @@ import { DEFAULT_PROFILE_AVATAR_URL, PROFILE_UPDATED_EVENT, StoredProfileData, g
 const NAV_LINKS = [
     { href: "/", label: UI_TEXT.PUBLIC_LAYOUT.NAV_LINKS.HOME },
     { href: "/sach", label: UI_TEXT.PUBLIC_LAYOUT.NAV_LINKS.BOOK },
-    { href: "/tra-cuu", label: "Tra cứu" },
+    { href: "/tra-cuu", label: UI_TEXT.PUBLIC_LAYOUT.NAV_LINKS.LOOKUP },
     { href: "/gioi-thieu", label: UI_TEXT.PUBLIC_LAYOUT.NAV_LINKS.ABOUT },
     { href: "/lien-he", label: UI_TEXT.PUBLIC_LAYOUT.NAV_LINKS.CONTACT },
 ];
@@ -28,7 +28,7 @@ export function PublicHeader() {
     const [storedProfile, setStoredProfile] = useState<StoredProfileData | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const notificationRef = useRef<HTMLDivElement>(null);
-    const notificationState = useNotifications();
+    const notificationState = useNotifications(isAuthenticated);
 
     const isSettingsRoute = pathname?.startsWith("/settings");
 
@@ -245,6 +245,18 @@ export function PublicHeader() {
                                             >
                                                 <MaterialIcon name="history" className="text-[18px]" />
                                                 {UI_TEXT.PUBLIC_LAYOUT.MY_HISTORY}
+                                            </Link>
+                                            <Link
+                                                href="/dat-giu"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className={`flex items-center gap-3 px-4 py-2 text-sm transition-colors ${
+                                                    pathname?.startsWith("/dat-giu")
+                                                        ? "bg-ink-50 font-medium text-primary-700 dark:bg-slate-700 dark:text-white"
+                                                        : "text-ink-700 hover:bg-ink-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                                                }`}
+                                            >
+                                                <MaterialIcon name="event_available" className="text-[18px]" />
+                                                {UI_TEXT.PUBLIC_LAYOUT.MY_RESERVATIONS}
                                             </Link>
                                         </div>
 

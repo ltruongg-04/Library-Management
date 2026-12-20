@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Sparkles, TrendingUp } from "lucide-react";
+import { TrendingUp } from "lucide-react";
 import { ANALYTICS_TEXT } from "@/constants/admin/analytics";
-import type { ActivityData, BorrowedBookData, CategoryData, InsightsData, LibraryStatusData, StatCardData, TrendData } from "@/types/admin-analytics";
+import type { ActivityData, BorrowedBookData, CategoryData, LibraryStatusData, StatCardData, TrendData } from "@/types/admin-analytics";
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
     return (
@@ -43,6 +43,11 @@ const statToneClasses = {
         card: "border-amber-200 bg-amber-50 text-amber-700",
         icon: "text-amber-700",
         value: "text-amber-950",
+    },
+    revenue: {
+        card: "border-teal-200 bg-teal-50 text-teal-700",
+        icon: "text-teal-700",
+        value: "text-teal-950",
     },
 };
 
@@ -350,39 +355,43 @@ export function RecentActivities({ activities }: { activities: ActivityData[] })
     );
 }
 
-export function AiInsights({ insights }: { insights: InsightsData }) {
+const currencyFormatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
+const compactFormatter = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 });
+
+export function RevenueTrend({ labels, revenue }: { labels: string[]; revenue: number[] }) {
+    const maxValue = Math.max(1, ...revenue);
+    const total = revenue.reduce((sum, value) => sum + value, 0);
+
     return (
-        <section className="rounded-xl bg-gradient-to-r from-primary to-secondary-container p-[2px] shadow-[0_12px_32px_rgba(0,0,0,0.1)]">
-            <div className="flex flex-col gap-md rounded-[10px] bg-white p-lg dark:bg-slate-900 sm:flex-row sm:items-center">
-                <div className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                    <Sparkles size={34} strokeWidth={1.8} />
-                </div>
+        <Panel className="p-lg">
+            <div className="mb-md flex flex-col justify-between gap-sm sm:flex-row sm:items-end">
                 <div>
-                    <div className="mb-sm flex flex-wrap items-center gap-sm">
-                        <h2 className="text-title-md font-semibold text-on-surface dark:text-white">{ANALYTICS_TEXT.AI_TITLE}</h2>
-                        <span className="rounded bg-secondary-fixed px-3 py-1 font-mono text-xs font-semibold text-on-secondary-fixed">
-                            {ANALYTICS_TEXT.AI_BADGE}
-                        </span>
-                    </div>
-                    <ul className="ml-5 list-disc space-y-1 text-body-md text-on-surface-variant dark:text-slate-300">
-                        <li>
-                            {ANALYTICS_TEXT.AI_BORROW_PREFIX}
-                            <strong className="text-on-surface dark:text-white">{insights.borrowChange}</strong>
-                            {ANALYTICS_TEXT.AI_BORROW_SUFFIX}
-                        </li>
-                        <li>
-                            {ANALYTICS_TEXT.AI_SCIENCE_PREFIX}
-                            <strong className="text-on-surface dark:text-white">{insights.category}</strong>
-                            {ANALYTICS_TEXT.AI_SCIENCE_SUFFIX}
-                        </li>
-                        <li>
-                            {ANALYTICS_TEXT.AI_TRAFFIC_PREFIX}
-                            <strong className="text-on-surface dark:text-white">{insights.traffic}</strong>
-                            {ANALYTICS_TEXT.AI_TRAFFIC_SUFFIX}
-                        </li>
-                    </ul>
+                    <h2 className="text-title-md font-semibold text-on-surface dark:text-white">{ANALYTICS_TEXT.REVENUE_TITLE}</h2>
+                    <p className="mt-1 text-xs text-on-surface-variant dark:text-slate-400">{ANALYTICS_TEXT.REVENUE_DESC}</p>
+                </div>
+                <div className="text-right">
+                    <p className="text-xs text-on-surface-variant dark:text-slate-400">{ANALYTICS_TEXT.REVENUE_TOTAL}</p>
+                    <strong className="text-primary-950 text-title-md dark:text-white">{currencyFormatter.format(total)}</strong>
                 </div>
             </div>
-        </section>
+            {total === 0 ? (
+                <p className="py-10 text-center text-body-sm text-on-surface-variant">{ANALYTICS_TEXT.REVENUE_EMPTY}</p>
+            ) : (
+                <div className="flex h-48 items-end gap-2" role="img" aria-label={ANALYTICS_TEXT.REVENUE_ARIA}>
+                    {labels.map((label, index) => (
+                        <div key={label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                            <span className="text-[11px] font-medium text-on-surface-variant" title={currencyFormatter.format(revenue[index])}>
+                                {revenue[index] > 0 ? compactFormatter.format(revenue[index]) : ""}
+                            </span>
+                            <div
+                                className="w-full max-w-12 rounded-t bg-primary/80"
+                                style={{ height: `${(revenue[index] / maxValue) * 100}%`, minHeight: revenue[index] > 0 ? 2 : 0 }}
+                            />
+                            <span className="text-[11px] text-on-surface-variant">{label}</span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Panel>
     );
 }

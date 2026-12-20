@@ -5,6 +5,8 @@ export const API_SUCCESS = {
 };
 
 export const API_ERRORS = {
+    // Khớp với thông báo backend trả về khi đăng nhập bằng tài khoản chưa kích hoạt
+    ACCOUNT_NOT_ACTIVATED_HINT: "chưa được kích hoạt",
     FAVORITE_UPDATE_FAILED: "Cập nhật danh sách yêu thích thất bại",
     BOOK_LOAD_FAILED: "Lỗi tải thông tin sách",
     BOOK_DETAIL_FAILED: "Lỗi tải chi tiết sách",
@@ -18,6 +20,13 @@ export const API_ERRORS = {
     HOLD_CANCEL_FAILED: "Hủy đặt giữ sách thất bại",
     FAVORITE_ADD_FAILED: "Thêm vào danh sách yêu thích thất bại",
     LOGIN_FAILED: "Đăng nhập thất bại",
+    REGISTER_FAILED: "Đăng ký thất bại",
+    ACTIVATE_FAILED: "Kích hoạt tài khoản thất bại",
+    RESEND_ACTIVATION_FAILED: "Gửi lại mã kích hoạt thất bại",
+    CHANGE_PASSWORD_FAILED: "Đổi mật khẩu thất bại",
+    FORGOT_PASSWORD_FAILED: "Yêu cầu gửi OTP thất bại",
+    VERIFY_OTP_FAILED: "Xác thực OTP thất bại",
+    RESET_PASSWORD_FAILED: "Đặt lại mật khẩu thất bại",
     FAVORITE_LOAD_FAILED: "Lỗi tải danh sách yêu thích",
     RECOMMENDATION_LOAD_FAILED: "Lỗi tải gợi ý sách",
     SEARCH_FAILED: "Tra cứu thất bại. Vui lòng kiểm tra lại thông tin.",
@@ -36,6 +45,7 @@ export const API_ERRORS = {
     DELETE_AUTHOR_ERROR: "Lỗi khi xoá tác giả",
     SAVE_AUTHOR_ERROR: "Lỗi khi lưu tác giả",
     FETCH_CATEGORIES_ERROR: "Lỗi khi tải danh sách thể loại",
+    FETCH_TAGS_ERROR: "Lỗi khi tải danh sách thẻ",
     DELETE_CATEGORY_ERROR: "Lỗi khi xoá thể loại",
     SAVE_CATEGORY_ERROR: "Lỗi khi lưu thể loại",
     FETCH_BOOK_ERROR: "Lỗi khi tải thông tin sách",
@@ -60,4 +70,6 @@ export const API_ERRORS = {
     REVIEW_REPORT_FAILED: "Báo cáo đánh giá thất bại",
     ADMIN_REVIEW_FETCH_FAILED: "Không thể tải danh sách đánh giá quản trị",
     ADMIN_REVIEW_STATUS_FAILED: "Cập nhật trạng thái đánh giá thất bại",
+    STAFF_LOGIN_REQUIRED: "Bạn cần đăng nhập với quyền quản trị viên để thực hiện thao tác này.",
+    STAFF_ROLE_REQUIRED: "Bạn không có quyền thực hiện thao tác này.",
 };

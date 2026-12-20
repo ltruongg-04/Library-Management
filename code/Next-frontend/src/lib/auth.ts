@@ -1,21 +1,40 @@
 import axios from "axios";
-import { NextAuthOptions } from "next-auth";
+import { NextAuthOptions, getServerSession } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
+import { NextResponse } from "next/server";
 import { getServerBackendUrl } from "@/config/env";
 import { API_ERRORS } from "@/constants/ui-text/shared/api";
 
 const API_URL = getServerBackendUrl();
+const STAFF_ROLES = ["ADMIN", "LIBRARIAN"];
 
-async function refreshAccessToken(token: any) {
+type StaffSessionResult = { backendToken: string; errorResponse?: undefined } | { backendToken?: undefined; errorResponse: NextResponse };
+
+/**
+ * Chặn route handler quản trị của Next: các route này không đi qua Spring Security nên phải tự kiểm tra vai trò.
+ */
+export async function requireStaffSession(): Promise<StaffSessionResult> {
+    const session = await getServerSession(authOptions);
+    if (!session?.backendToken) {
+        return { errorResponse: NextResponse.json({ success: false, message: API_ERRORS.STAFF_LOGIN_REQUIRED }, { status: 401 }) };
+    }
+    if (!STAFF_ROLES.includes(session.user?.role?.toUpperCase() ?? "")) {
+        return { errorResponse: NextResponse.json({ success: false, message: API_ERRORS.STAFF_ROLE_REQUIRED }, { status: 403 }) };
+    }
+    return { backendToken: session.backendToken };
+}
+
+async function refreshAccessToken(token: JWT): Promise<JWT> {
     // Không có refreshToken (ví dụ: Google OAuth thuần frontend) → bỏ qua refresh
     if (!token.refreshToken) {
         return token;
     }
 
     try {
-        const res = await axios.post(`${API_URL}/api/auth/refresh-token`, null, {
-            params: { token: token.refreshToken },
+        const res = await axios.post(`${API_URL}/api/auth/refresh-token`, {
+            refreshToken: token.refreshToken,
         });
 
         const data = res.data;
@@ -30,8 +49,9 @@ async function refreshAccessToken(token: any) {
             refreshToken: data.data.refreshToken ?? token.refreshToken,
             expiresAt: Date.now() + 15 * 60 * 1000, // 15 mins
         };
-    } catch (error: any) {
-        console.error("Error refreshing token:", error.response?.data?.message || error.message);
+    } catch (error) {
+        const message = axios.isAxiosError(error) ? error.response?.data?.message : (error as Error).message;
+        console.error("Error refreshing token:", message);
         return {
             ...token,
             error: "RefreshAccessTokenError",
@@ -89,11 +109,14 @@ export const authOptions: NextAuthOptions = {
             if (user || (account && profile)) {
                 if (account?.provider === "google") {
                     token.authProvider = "google";
-                    // Sync Google Login với backend
+                    // Sync Google Login với backend bằng Google ID Token
                     try {
+                        const idToken = account.id_token;
+                        if (!idToken) {
+                            throw new Error("Không tìm thấy Google ID Token từ Google OAuth");
+                        }
                         const res = await axios.post(`${API_URL}/api/auth/google`, {
-                            email: profile?.email,
-                            fullName: profile?.name,
+                            idToken: idToken,
                         });
                         const data = res.data;
                         if (data.success && data.data) {
@@ -118,18 +141,18 @@ export const authOptions: NextAuthOptions = {
                 } else if (user) {
                     // Credentials login
                     token.authProvider = "credentials";
-                    token.backendToken = (user as any).backendToken;
-                    token.refreshToken = (user as any).refreshToken;
+                    token.backendToken = user.backendToken;
+                    token.refreshToken = user.refreshToken;
                     token.id = user.id;
-                    token.role = (user as any).role;
-                    token.phone = (user as any).phone ?? null;
+                    token.role = user.role;
+                    token.phone = user.phone ?? null;
                     token.expiresAt = Date.now() + 15 * 60 * 1000;
                 }
                 return token;
             }
 
-            // Check if access token is expired
-            if (Date.now() < (token.expiresAt as number)) {
+            // Check if access token is expired (có buffer 30s để refresh chủ động trước khi hết hạn)
+            if (Date.now() < (token.expiresAt as number) - 30 * 1000) {
                 return token;
             }
 

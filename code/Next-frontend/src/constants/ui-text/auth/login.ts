@@ -14,14 +14,17 @@ export const LOGIN = {
     SIGN_UP_LINK: "Đăng ký",
     GOOGLE_BTN: "Google",
     APPLE_BTN: "Apple",
+    APPLE_COMING_SOON: "Tính năng đăng nhập với Apple sẽ sớm ra mắt.",
     VALIDATION: {
         EMAIL_REQUIRED: "Email không được để trống.",
         EMAIL_INVALID: "Email không hợp lệ.",
         PASSWORD_REQUIRED: "Mật khẩu không được để trống.",
         PASSWORD_MIN_LENGTH: "Mật khẩu phải có ít nhất 6 ký tự.",
+        INVALID_CREDENTIALS: "Email hoặc mật khẩu không đúng.",
     },
     ERROR_MSG: "Đăng nhập thất bại. Vui lòng thử lại.",
     REGISTER_SUCCESS: "Đăng ký thành công! Vui lòng kiểm tra email để kích hoạt tài khoản trước khi đăng nhập.",
+    ACTIVATION_HELP_LINK: "Chưa nhận được email? Gửi lại mã kích hoạt",
     RESET_SUCCESS: "Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.",
     SUCCESS_ICON: "✅",
 };

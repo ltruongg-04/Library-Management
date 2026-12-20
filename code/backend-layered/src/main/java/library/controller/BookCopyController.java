@@ -7,9 +7,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
+@Validated
 @RestController
 @RequestMapping("/api/admin/books")
 @RequiredArgsConstructor
@@ -18,6 +20,7 @@ public class BookCopyController {
     private final BookCopyService bookCopyService;
 
     @GetMapping("/{bookId}/copies")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
     public ResponseEntity<List<BookCopyResponse>> getCopies(@PathVariable Integer bookId) {
         return ResponseEntity.ok(bookCopyService.getCopiesByBookId(bookId));
     }
@@ -29,6 +32,12 @@ public class BookCopyController {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(bookCopyService.addCopies(bookId, quantity));
+    }
+
+    @GetMapping("/copies/lookup")
+    @PreAuthorize("hasAnyRole('ADMIN', 'LIBRARIAN')")
+    public ResponseEntity<BookCopyResponse> lookupCopyByBarcode(@RequestParam String barcode) {
+        return ResponseEntity.ok(bookCopyService.getCopyByBarcode(barcode));
     }
 
     @PutMapping("/copies/{copyId}")

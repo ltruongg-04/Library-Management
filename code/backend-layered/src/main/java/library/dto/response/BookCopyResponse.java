@@ -13,6 +13,7 @@ import lombok.NoArgsConstructor;
 public class BookCopyResponse {
     private Integer id;
     private Integer bookId;
+    private String bookTitle;
     private String barcode;
     private BookCopyStatus status;
     private String conditionNote;

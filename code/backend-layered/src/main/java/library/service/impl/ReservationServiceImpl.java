@@ -33,6 +33,7 @@ public class ReservationServiceImpl implements ReservationService {
         private final CustomerRepository customerRepository;
         private final SystemLogService systemLogService;
         private final library.mapper.ReservationMapper reservationMapper;
+        private final library.service.impl.helper.ReservationQueueHelper reservationQueueHelper;
         private static final List<ReservationStatus> ACTIVE_QUEUE_STATUSES = List.of(ReservationStatus.PENDING,
                         ReservationStatus.NOTIFIED);
 
@@ -111,8 +112,13 @@ public class ReservationServiceImpl implements ReservationService {
                                         "Chỉ có thể hủy đặt giữ sách đang chờ lấy hoặc đã được thông báo");
                 }
 
-                reservation.setStatus(ReservationStatus.CANCELLED);
+                boolean wasHoldingCopy = reservation.getStatus() == ReservationStatus.NOTIFIED;
+                reservation.cancel();
                 reservationRepository.save(reservation);
+                // QT-27: người được giữ chỗ tự hủy thì bản sao Giữ chỗ được chuyển ngay cho người kế tiếp hoặc về Sẵn sàng
+                if (wasHoldingCopy) {
+                        reservationQueueHelper.releaseReservedCopy(reservation.getBook());
+                }
 
                 systemLogService.logAction("Hủy đặt trước sách", "Người dùng " + reservation.getCustomer().getFullName()
                                 + " đã hủy đặt trước sách: " + reservation.getBook().getTitle());

@@ -35,6 +35,9 @@ public class EmailServiceImpl implements EmailService {
     @Value("${resend.from-email}")
     private String senderEmail;
 
+    @Value("${vnpay.frontend-url}")
+    private String frontendUrl;
+
     private final String resendApiKey;
 
     public EmailServiceImpl(TemplateEngine templateEngine, @Value("${resend.api-key:}") String resendApiKey) {
@@ -191,6 +194,35 @@ public class EmailServiceImpl implements EmailService {
             log.info("Successfully sent overdue reminder email to {}", toEmail);
         } catch (Exception e) {
             log.error("Failed to send overdue email to {}", toEmail, e);
+        }
+    }
+
+    @Override
+    @Async
+    public void sendDueSoonReminderEmail(String toEmail, String fullName, String orderCode, List<String> bookList, LocalDate dueDate, String finePerDay) {
+        if (this.resend == null) return;
+        try {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            Context context = new Context();
+            context.setVariable("fullName", fullName);
+            context.setVariable("orderCode", orderCode);
+            context.setVariable("bookList", bookList);
+            context.setVariable("dueDate", dueDate != null ? dueDate.format(formatter) : "Chưa cập nhật");
+            context.setVariable("finePerDay", finePerDay);
+
+            String htmlContent = templateEngine.process("email/due-soon-reminder", context);
+
+            CreateEmailOptions sendEmailRequest = CreateEmailOptions.builder()
+                    .from(senderEmail)
+                    .to(toEmail)
+                    .subject("Nhắc nhở: Sách sắp đến hạn trả - " + orderCode)
+                    .html(htmlContent)
+                    .build();
+
+            resend.emails().send(sendEmailRequest);
+            log.info("Successfully sent due-soon reminder email to {}", toEmail);
+        } catch (Exception e) {
+            log.error("Failed to send due-soon email to {}", toEmail, e);
         }
     }
 
@@ -377,9 +409,11 @@ public class EmailServiceImpl implements EmailService {
         String htmlContent = "<div style=\"font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px;\">"
                 + "<h2>Kích hoạt tài khoản</h2>"
                 + "<p>Chào " + safe(fullName) + ",</p>"
-                + "<p>Vui lòng dùng mã/token bên dưới để kích hoạt tài khoản của bạn:</p>"
+                + "<p>Vui lòng bấm vào link bên dưới để kích hoạt tài khoản của bạn:</p>"
+                + "<p><a href=\"" + safe(frontendUrl + "/activate?token=" + activationToken) + "\">Kích hoạt tài khoản</a></p>"
+                + "<p>Hoặc nhập mã sau tại trang kích hoạt:</p>"
                 + "<pre style=\"padding:12px;background:#f4f4f4;border-radius:6px;white-space:pre-wrap;\">" + safe(activationToken) + "</pre>"
-                + "<p>Token có hiệu lực trong 24 giờ.</p>"
+                + "<p>Link có hiệu lực trong 24 giờ. Nếu bạn không đăng ký tài khoản này, hãy bỏ qua email.</p>"
                 + "</div>";
         sendSimpleEmail(toEmail, subject, htmlContent);
     }

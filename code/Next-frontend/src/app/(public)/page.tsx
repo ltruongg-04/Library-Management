@@ -1,17 +1,21 @@
+import BannerSlider from "@/components/features/home/BannerSlider";
 import HeroSection from "@/components/features/home/HeroSection";
-import NewestBooks from "@/components/features/home/NewestBooks";
-import PopularBooks from "@/components/features/home/PopularBooks";
-import TopRatedBooks from "@/components/features/home/TopRatedBooks";
-import CuratedSection from "@/components/features/home/curated-section";
+import HomeBookShelves from "@/components/features/home/HomeBookShelves";
+import HowItWorks from "@/components/features/home/HowItWorks";
 
 export default function HomePage() {
     return (
         <>
-            <PopularBooks />
-            <TopRatedBooks />
-            <NewestBooks />
-            <CuratedSection />
+            {/* 1. Tìm kiếm */}
             <HeroSection />
+
+            {/* 2. Sự kiện, thông báo của thư viện (chỉ hiện khi có banner) */}
+            <BannerSlider />
+
+            {/* 3. Sách mới về → 4. Được mượn nhiều / Đánh giá cao (không lặp sách) → 5. Quy trình mượn sách bằng QR */}
+            <HomeBookShelves>
+                <HowItWorks />
+            </HomeBookShelves>
         </>
     );
 }

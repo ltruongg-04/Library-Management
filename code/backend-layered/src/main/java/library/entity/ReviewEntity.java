@@ -5,7 +5,11 @@ import library.common.base.BaseEntity;
 import lombok.*;
 
 @Entity
-@Table(name = "reviews")
+@Table(name = "reviews",
+    indexes = {
+        @Index(name = "idx_reviews_book_status", columnList = "book_id,status")
+    })
+@org.hibernate.annotations.Check(name = "chk_reviews_1", constraints = "rating BETWEEN 1 AND 5")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -31,6 +35,7 @@ public class ReviewEntity extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     @Builder.Default
+    @org.hibernate.annotations.ColumnDefault("'VISIBLE'")
     private ReviewStatus status = ReviewStatus.VISIBLE;
 
     @Column(name = "hide_reason")

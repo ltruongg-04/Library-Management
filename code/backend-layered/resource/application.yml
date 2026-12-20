@@ -61,6 +61,9 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     expiration: 900000
+  security:
+    # Số reverse proxy tin cậy đứng trước backend (Caddy, Cloud Run: 1). 0: bỏ qua X-Forwarded-For
+    trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:0}
 
 vnpay:
   tmn-code: ${VNPAY_TMN_CODE}
@@ -72,6 +75,8 @@ vnpay:
   version: "2.1.0"
   command: "pay"
   order-type: "other"
+  # Chỉ bật khi VNPay không gọi được IPN (localhost). Production dùng IPN làm nguồn trạng thái duy nhất
+  process-on-return: ${VNPAY_PROCESS_ON_RETURN:false}
 
 minio:
   url: ${MINIO_URL}

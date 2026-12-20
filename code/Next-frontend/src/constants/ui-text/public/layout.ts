@@ -3,6 +3,7 @@ export const PUBLIC_LAYOUT = {
     MY_ACCOUNT: "Tài khoản của tôi",
     MY_BOOKS_PAGE: "Sách của tôi",
     MY_HISTORY: "Lịch sử mượn sách",
+    MY_RESERVATIONS: "Sách đặt giữ",
     LOGOUT: "Đăng xuất",
     LOGIN: "Đăng nhập",
     ARIA: {
@@ -14,6 +15,7 @@ export const PUBLIC_LAYOUT = {
     NAV_LINKS: {
         HOME: "Trang chủ",
         BOOK: "Danh sách sách",
+        LOOKUP: "Tra cứu",
         ABOUT: "Giới thiệu",
         CONTACT: "Liên hệ",
     },

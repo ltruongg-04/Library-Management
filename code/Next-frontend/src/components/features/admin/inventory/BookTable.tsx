@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Book, ChevronLeft, ChevronRight, Library, MoreVertical, Pencil, Trash2, X } from "lucide-react";
+import { AlertTriangle, Book, ChevronLeft, ChevronRight, FileText, Library, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
@@ -11,6 +11,7 @@ import { API_ERRORS } from "@/constants/ui-text/shared/api";
 import { bookService } from "@/services/book";
 import type { BookListItem, PageResponse } from "@/types/book";
 import EditBookModal from "./EditBookModal";
+import ManageEbookModal from "./ManageEbookModal";
 
 const textUI = ADMIN_INVENTORY_MANAGEMENT;
 
@@ -26,11 +27,12 @@ interface TableRowProps {
     book: BookListItem;
     onEdit: (id: number) => void;
     onManageCopies: (id: number, title: string) => void;
+    onManageEbook: (id: number, title: string) => void;
     onDelete: (book: BookListItem) => void;
     canEditBook: boolean;
 }
 
-const TableRow = ({ book, onEdit, onManageCopies, onDelete, canEditBook }: TableRowProps) => {
+const TableRow = ({ book, onEdit, onManageCopies, onManageEbook, onDelete, canEditBook }: TableRowProps) => {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -129,6 +131,16 @@ const TableRow = ({ book, onEdit, onManageCopies, onDelete, canEditBook }: Table
                                     >
                                         <Library size={15} className="group-hover:text-primary-600 text-outline" />
                                         {textUI.TABLE.BTN_COPIES}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setIsMenuOpen(false);
+                                            onManageEbook(book.id, book.title);
+                                        }}
+                                        className="group flex w-full items-center gap-2 px-4 py-2 text-sm text-on-surface transition-colors hover:bg-surface"
+                                    >
+                                        <FileText size={15} className="text-outline group-hover:text-emerald-600" />
+                                        {UI_TEXT.EBOOK_READER.ACTIONS.EDIT_EBOOK_CONFIG}
                                     </button>
                                     <div className="my-1 border-t border-surface-container-high"></div>
                                     <button
@@ -240,14 +252,16 @@ function DeleteBookDialog({ book, isDeleting, onClose, onConfirm }: DeleteBookDi
 interface BookTableProps {
     canEditBook?: boolean;
     onManageCopies?: (id: number, title: string) => void;
+    refreshKey?: number;
 }
 
-export default function BookTable({ canEditBook = false, onManageCopies }: BookTableProps) {
+export default function BookTable({ canEditBook = false, onManageCopies, refreshKey = 0 }: BookTableProps) {
     const [data, setData] = useState<PageResponse<BookListItem> | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [deleteBook, setDeleteBook] = useState<BookListItem | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [manageEbookBook, setManageEbookBook] = useState<{ id: number; title: string } | null>(null);
 
     const searchParams = useSearchParams();
     const router = useRouter();
@@ -263,7 +277,6 @@ export default function BookTable({ canEditBook = false, onManageCopies }: BookT
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
     const fetchData = useCallback(async () => {
-        const startTime = Date.now();
         try {
             setLoading(true);
             setError(null);
@@ -271,10 +284,6 @@ export default function BookTable({ canEditBook = false, onManageCopies }: BookT
             const result = await bookService.getAdminBookInventory(page, 10, keyword, category);
             setData(result);
         } catch (err: any) {
-            const elapsed = Date.now() - startTime;
-            if (elapsed < 5000) {
-                await new Promise((resolve) => setTimeout(resolve, 5000 - elapsed));
-            }
             setError(err.message || API_ERRORS.GENERIC_FETCH_ERROR);
         } finally {
             setLoading(false);
@@ -283,7 +292,7 @@ export default function BookTable({ canEditBook = false, onManageCopies }: BookT
 
     useEffect(() => {
         fetchData();
-    }, [fetchData]);
+    }, [fetchData, refreshKey]);
 
     const handleEditClick = (id: number) => {
         setEditBookId(id);
@@ -375,6 +384,7 @@ export default function BookTable({ canEditBook = false, onManageCopies }: BookT
                                         book={book}
                                         onEdit={handleEditClick}
                                         onManageCopies={handleManageCopiesClick}
+                                        onManageEbook={(id, title) => setManageEbookBook({ id, title })}
                                         onDelete={handleDeleteClick}
                                         canEditBook={canEditBook}
                                     />
@@ -412,6 +422,19 @@ export default function BookTable({ canEditBook = false, onManageCopies }: BookT
 
             {isEditModalOpen && editBookId !== null && (
                 <EditBookModal bookId={editBookId} isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} onSuccess={handleEditSuccess} />
+            )}
+
+            {manageEbookBook && (
+                <ManageEbookModal
+                    isOpen={!!manageEbookBook}
+                    bookId={manageEbookBook.id}
+                    bookTitle={manageEbookBook.title}
+                    onClose={() => setManageEbookBook(null)}
+                    onSuccess={() => {
+                        setManageEbookBook(null);
+                        fetchData();
+                    }}
+                />
             )}
 
             <DeleteBookDialog book={deleteBook} isDeleting={isDeleting} onClose={handleCloseDeleteDialog} onConfirm={handleConfirmDelete} />

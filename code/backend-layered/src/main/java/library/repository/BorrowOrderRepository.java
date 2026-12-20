@@ -24,10 +24,20 @@ public interface BorrowOrderRepository extends JpaRepository<BorrowOrderEntity, 
     
     long countByBorrowDate(LocalDate date);
     
-    @Query("SELECT COUNT(br) FROM BorrowOrderEntity br WHERE br.status = :status AND br.dueDate < :date")
-    long countOverdueBooks(@Param("status") BorrowOrderStatus status, @Param("date") LocalDate date);
-    
     List<BorrowOrderEntity> findByStatusAndDueDateBefore(BorrowOrderStatus status, LocalDate date);
+
+    List<BorrowOrderEntity> findByStatusInAndDueDateBefore(java.util.Collection<BorrowOrderStatus> statuses, LocalDate date);
+
+    List<BorrowOrderEntity> findByStatusInAndDueDate(java.util.Collection<BorrowOrderStatus> statuses, LocalDate dueDate);
+
+    @Query("SELECT COUNT(br) FROM BorrowOrderEntity br WHERE br.status IN :statuses AND br.dueDate < :date")
+    long countOverdueOrders(@Param("statuses") java.util.Collection<BorrowOrderStatus> statuses, @Param("date") LocalDate date);
+
+    /** QT-22: chuyển các phiếu Đang mượn đã qua hạn trả sang Quá hạn. */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @Query("UPDATE BorrowOrderEntity br SET br.status = library.entity.BorrowOrderStatus.OVERDUE "
+            + "WHERE br.status = library.entity.BorrowOrderStatus.BORROWED AND br.dueDate < :today")
+    int markOverdueOrders(@Param("today") LocalDate today);
     
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "customer.user", "orderDetails", "orderDetails.bookCopy", "orderDetails.bookCopy.book", "orderDetails.bookCopy.book.authors"})
     java.util.Optional<BorrowOrderEntity> findByOrderCode(String orderCode);
@@ -60,6 +70,25 @@ public interface BorrowOrderRepository extends JpaRepository<BorrowOrderEntity, 
     List<BorrowOrderEntity> findGuestOrdersByStatusAndUpdatedAtBefore(
             @Param("status") BorrowOrderStatus status,
             @Param("cutoff") LocalDateTime cutoff);
+
+    @Query("""
+            SELECT payment.borrowOrder.orderCode
+            FROM PaymentEntity payment
+            WHERE payment.paymentMethod = library.entity.PaymentMethod.VNPAY
+              AND payment.paymentType = library.entity.PaymentType.DEPOSIT
+              AND payment.paymentStatus = library.entity.PaymentStatus.PENDING
+              AND payment.borrowOrder.status = library.entity.BorrowOrderStatus.PENDING
+              AND payment.createdAt < :cutoff
+            """)
+    List<String> findOrderCodesWithUnpaidVnPayDepositBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Query("""
+            SELECT orderEntity.orderCode
+            FROM BorrowOrderEntity orderEntity
+            WHERE orderEntity.status = library.entity.BorrowOrderStatus.PENDING
+              AND orderEntity.createdAt < :cutoff
+            """)
+    List<String> findPendingOrderCodesCreatedBefore(@Param("cutoff") LocalDateTime cutoff);
 
     @Query("""
             SELECT orderEntity.orderCode,
@@ -102,7 +131,7 @@ public interface BorrowOrderRepository extends JpaRepository<BorrowOrderEntity, 
     @Query("""
             SELECT FUNCTION('YEAR', orderEntity.createdAt),
                    FUNCTION('MONTH', orderEntity.createdAt),
-                   SUM(CASE WHEN orderEntity.status IN (library.entity.BorrowOrderStatus.BORROWED, library.entity.BorrowOrderStatus.RETURNED, library.entity.BorrowOrderStatus.OVERDUE) THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN orderEntity.status IN (library.entity.BorrowOrderStatus.BORROWED, library.entity.BorrowOrderStatus.RETURNED, library.entity.BorrowOrderStatus.OVERDUE, library.entity.BorrowOrderStatus.PARTIALLY_RETURNED, library.entity.BorrowOrderStatus.PENDING_RENEWAL) THEN 1 ELSE 0 END),
                    SUM(CASE WHEN orderEntity.status = library.entity.BorrowOrderStatus.RETURNED THEN 1 ELSE 0 END),
                    SUM(CASE WHEN orderEntity.status = library.entity.BorrowOrderStatus.OVERDUE THEN 1 ELSE 0 END)
             FROM BorrowOrderEntity orderEntity
@@ -111,4 +140,65 @@ public interface BorrowOrderRepository extends JpaRepository<BorrowOrderEntity, 
             ORDER BY FUNCTION('YEAR', orderEntity.createdAt), FUNCTION('MONTH', orderEntity.createdAt)
             """)
     List<Object[]> findMonthlyBorrowTrends();
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {
+            "customer",
+            "customer.user",
+            "orderDetails",
+            "orderDetails.bookCopy",
+            "orderDetails.bookCopy.book",
+            "orderDetails.bookCopy.book.authors"
+    })
+    @Query(
+        value = """
+            SELECT DISTINCT o
+            FROM BorrowOrderEntity o
+            LEFT JOIN o.customer c
+            LEFT JOIN o.orderDetails d
+            LEFT JOIN d.bookCopy bc
+            LEFT JOIN bc.book b
+            WHERE (:status IS NULL OR o.status = :status)
+              AND (
+                :customerType = 'ALL'
+                OR (:customerType = 'GUEST' AND c.user IS NULL)
+                OR (:customerType = 'CUSTOMER' AND c.user IS NOT NULL)
+              )
+              AND (
+                :keyword IS NULL OR :keyword = ''
+                OR LOWER(o.orderCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.phone) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.libraryCardNo) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(b.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+            ORDER BY o.createdAt DESC
+            """,
+        countQuery = """
+            SELECT COUNT(DISTINCT o)
+            FROM BorrowOrderEntity o
+            LEFT JOIN o.customer c
+            LEFT JOIN o.orderDetails d
+            LEFT JOIN d.bookCopy bc
+            LEFT JOIN bc.book b
+            WHERE (:status IS NULL OR o.status = :status)
+              AND (
+                :customerType = 'ALL'
+                OR (:customerType = 'GUEST' AND c.user IS NULL)
+                OR (:customerType = 'CUSTOMER' AND c.user IS NOT NULL)
+              )
+              AND (
+                :keyword IS NULL OR :keyword = ''
+                OR LOWER(o.orderCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.phone) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.libraryCardNo) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(b.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+            """
+    )
+    Page<BorrowOrderEntity> searchBorrowOrders(
+            @Param("status") BorrowOrderStatus status,
+            @Param("customerType") String customerType,
+            @Param("keyword") String keyword,
+            Pageable pageable);
 }

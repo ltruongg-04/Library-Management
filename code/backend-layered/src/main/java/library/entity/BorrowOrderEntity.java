@@ -10,7 +10,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "borrow_orders")
+@Table(name = "borrow_orders",
+    indexes = {
+        @Index(name = "idx_borrow_orders_status_created", columnList = "status,created_at"),
+        @Index(name = "idx_borrow_orders_customer_status", columnList = "customer_id,status")
+    },
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_borrow_orders_order_code", columnNames = {"order_code"})
+    })
+@org.hibernate.annotations.Check(name = "chk_borrow_orders_1", constraints = "total_deposit IS NULL OR total_deposit >= 0")
+@org.hibernate.annotations.Check(name = "chk_borrow_orders_2", constraints = "total_fee IS NULL OR total_fee >= 0")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,6 +49,7 @@ public class BorrowOrderEntity extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
+    @org.hibernate.annotations.ColumnDefault("'PENDING'")
     private BorrowOrderStatus status = BorrowOrderStatus.PENDING;
 
     @Column(name = "subtotal_fee", precision = 10, scale = 2)
@@ -81,5 +91,65 @@ public class BorrowOrderEntity extends BaseEntity {
         } else {
             this.status = BorrowOrderStatus.BORROWED;
         }
+    }
+
+    // ===== Chuyển trạng thái phiếu mượn theo Hình 2.1 =====
+
+    /** Duyệt phiếu: Chờ duyệt → Chờ nhận sách. */
+    public void approve() {
+        requireStatus("Chỉ phiếu chờ duyệt mới có thể duyệt", BorrowOrderStatus.PENDING);
+        status = BorrowOrderStatus.READY;
+    }
+
+    /** Thủ thư từ chối: Chờ duyệt, Chờ nhận sách → Bị từ chối. */
+    public void reject() {
+        requireStatus("Chỉ phiếu chờ duyệt hoặc chờ lấy mới có thể từ chối", BorrowOrderStatus.PENDING, BorrowOrderStatus.READY);
+        status = BorrowOrderStatus.REJECTED;
+    }
+
+    /** Độc giả hủy, chưa đóng cọc, quá hạn chờ duyệt hoặc không đến nhận sách: Chờ duyệt, Chờ nhận sách → Đã hủy. */
+    public void cancel() {
+        requireStatus("Chỉ có thể hủy phiếu đang chờ duyệt hoặc chờ lấy sách", BorrowOrderStatus.PENDING, BorrowOrderStatus.READY);
+        status = BorrowOrderStatus.CANCELLED;
+    }
+
+    /** Quét QR, giao sách: Chờ nhận sách → Đang mượn. */
+    public void confirmPickup() {
+        requireStatus("Chỉ phiếu chờ lấy sách mới có thể xác nhận giao sách", BorrowOrderStatus.READY);
+        status = BorrowOrderStatus.BORROWED;
+        borrowDate = LocalDate.now();
+    }
+
+    public boolean canRequestExtension() {
+        return status == BorrowOrderStatus.BORROWED || status == BorrowOrderStatus.OVERDUE;
+    }
+
+    /** Yêu cầu gia hạn: Đang mượn, Quá hạn → Chờ gia hạn. */
+    public void requestExtension() {
+        requireStatus("Chỉ phiếu đang mượn hoặc quá hạn mới có thể gia hạn", BorrowOrderStatus.BORROWED, BorrowOrderStatus.OVERDUE);
+        status = BorrowOrderStatus.PENDING_RENEWAL;
+    }
+
+    /**
+     * Cập nhật tiến độ trả sau khi các dòng chi tiết đã được nhận trả:
+     * mọi cuốn đã trả, hư hỏng hoặc mất → Đã trả; còn cuốn đang mượn → Trả một phần.
+     */
+    public void updateReturnProgress() {
+        boolean allReturned = orderDetails.stream().noneMatch(BorrowOrderDetailEntity::isOutstanding);
+        if (allReturned) {
+            status = BorrowOrderStatus.RETURNED;
+            actualReturnDate = LocalDate.now();
+        } else {
+            status = BorrowOrderStatus.PARTIALLY_RETURNED;
+        }
+    }
+
+    private void requireStatus(String message, BorrowOrderStatus... allowed) {
+        for (BorrowOrderStatus s : allowed) {
+            if (status == s) {
+                return;
+            }
+        }
+        throw new library.common.exception.CustomBusinessException(message);
     }
 }

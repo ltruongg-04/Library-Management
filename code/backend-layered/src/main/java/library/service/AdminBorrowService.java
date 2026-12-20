@@ -13,5 +13,6 @@ public interface AdminBorrowService {
     void confirmPickup(String orderCode);
     library.dto.admin.AdminBorrowOrderDetailDto getBorrowOrderDetail(String orderCode);
     library.dto.admin.AdminBorrowOrderDto createBorrowOrder(library.dto.admin.AdminCreateBorrowOrderRequest request);
+    library.dto.admin.CopyBorrowLookupDto findActiveOrderByCopyBarcode(String barcode);
     void processRenewal(String orderCode, library.dto.admin.AdminRenewalRequestDto request);
 }

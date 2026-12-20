@@ -1,3 +1,5 @@
+import type { PageResponse } from "./api";
+
 // Types khớp với BookResponse và BookPageResponse từ backend
 
 export interface Book {
@@ -19,6 +21,7 @@ export interface Book {
     categories: { id: number; name: string }[];
     tags: { id: number; name: string }[];
     aiMatchScore?: number;
+    hasEbook?: boolean;
 }
 
 export interface BookListItem {
@@ -35,18 +38,7 @@ export interface BookListItem {
     shelfLocation?: string;
 }
 
-export interface PageResponse<T> {
-    content: T[];
-    pageable: any;
-    last: boolean;
-    totalElements: number;
-    totalPages: number;
-    size: number;
-    number: number;
-    first: boolean;
-    numberOfElements: number;
-    empty: boolean;
-}
+export type { PageResponse };
 
 export interface RelatedBook {
     id: number;
@@ -96,6 +88,7 @@ export interface BookDetail {
     tags: string[];
     aiMatchScore?: number;
     authorsList?: { id: number; name: string }[];
+    hasEbook?: boolean;
 }
 
 export interface BookUpdateRequest {
@@ -160,5 +153,6 @@ export function bookToBookDetail(book: Book): BookDetail {
         categories: book.categories?.map((c) => c.name) || [],
         tags: book.tags?.map((t) => t.name) || [],
         authorsList: book.authors || [],
+        hasEbook: book.hasEbook ?? false,
     };
 }

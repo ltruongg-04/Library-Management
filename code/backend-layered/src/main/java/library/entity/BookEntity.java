@@ -9,7 +9,15 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
-@Table(name = "books")
+@Table(name = "books",
+    indexes = {
+        @Index(name = "idx_books_deleted_created_at", columnList = "is_deleted,created_at"),
+        @Index(name = "idx_books_deleted_rating", columnList = "is_deleted,rating"),
+        @Index(name = "idx_books_deleted_title", columnList = "is_deleted,title")
+    })
+@org.hibernate.annotations.Check(name = "chk_books_1", constraints = "deposit_price IS NULL OR deposit_price >= 0")
+@org.hibernate.annotations.Check(name = "chk_books_2", constraints = "available_quantity IS NULL OR available_quantity >= 0")
+@org.hibernate.annotations.Check(name = "chk_books_3", constraints = "total_quantity IS NULL OR total_quantity >= 0")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -27,7 +35,8 @@ public class BookEntity extends BaseEntity {
     @JoinTable(
         name = "book_authors",
         joinColumns = @JoinColumn(name = "book_id"),
-        inverseJoinColumns = @JoinColumn(name = "author_id")
+        inverseJoinColumns = @JoinColumn(name = "author_id"),
+        indexes = @Index(name = "idx_book_authors_author_book", columnList = "author_id,book_id")
     )
     @org.hibernate.annotations.BatchSize(size = 50)
     @Builder.Default
@@ -65,7 +74,8 @@ public class BookEntity extends BaseEntity {
     @JoinTable(
         name = "book_categories",
         joinColumns = @JoinColumn(name = "book_id"),
-        inverseJoinColumns = @JoinColumn(name = "category_id")
+        inverseJoinColumns = @JoinColumn(name = "category_id"),
+        indexes = @Index(name = "idx_book_categories_category_book", columnList = "category_id,book_id")
     )
     @org.hibernate.annotations.BatchSize(size = 50)
     @Builder.Default
@@ -117,6 +127,7 @@ public class BookEntity extends BaseEntity {
 
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default
+    @org.hibernate.annotations.ColumnDefault("0")
     private boolean isDeleted = false;
 
 }

@@ -23,13 +23,17 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
     private final AdminRoleService adminRoleService;
+    private final org.springframework.data.redis.core.RedisTemplate<String, Object> redisTemplate;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -53,20 +57,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserEntity user = userRepository.findByEmail(userEmail).orElse(null);
                 if (user == null || !user.isActive()) {
                     response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                    response.getWriter().write("User account is locked or deleted");
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(String.format("{\"success\":false,\"message\":\"%s\",\"data\":null}", library.common.constant.ErrorMessages.ACCOUNT_LOCKED));
                     return;
                 }
 
                 Claims claims = jwtUtil.extractAllClaims(jwt);
-                
-                // Spring Security expects roles to start with ROLE_
-                String roleString = claims.get("role", String.class);
-                String role = roleString != null && !roleString.startsWith("ROLE_") 
-                              ? "ROLE_" + roleString 
-                              : roleString;
+                String sessionId = claims.get("sessionId", String.class);
+                if (sessionId != null) {
+                    Object sessionStr = redisTemplate.opsForValue().get("session:" + sessionId);
+                    if (sessionStr == null) {
+                        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                        response.setContentType("application/json;charset=UTF-8");
+                        response.getWriter().write(String.format("{\"success\":false,\"message\":\"%s\",\"data\":null}", "Phiên đăng nhập đã hết hạn hoặc bị đăng xuất"));
+                        return;
+                    }
+                }
 
+                // Lấy vai trò từ DB thay vì claim trong token để hạ quyền có hiệu lực ngay
                 List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                authorities.add(new SimpleGrantedAuthority(role));
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
                 adminRoleService.getPermissionIds(user.getRole()).stream()
                         .map(SimpleGrantedAuthority::new)
                         .forEach(authorities::add);
@@ -81,7 +91,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authToken);
             }
         } catch (Exception e) {
-            // Invalid token, do nothing, the user will be anonymous
+            log.debug("Xác thực JWT không thành công: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);

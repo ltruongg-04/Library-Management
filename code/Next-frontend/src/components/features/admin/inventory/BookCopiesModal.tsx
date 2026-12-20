@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Printer, Trash2, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { ADMIN } from "@/constants/ui-text/admin";
 import { bookCopyService } from "@/services/book-copy";
-import type { BookCopy, BookCopyStatus } from "@/types/book-copy";
+import { type BookCopy, type BookCopyStatus, MANUAL_BOOK_COPY_STATUSES } from "@/types/book-copy";
 
 interface BookCopiesModalProps {
     bookId: number;
@@ -26,10 +27,11 @@ export default function BookCopiesModal({ bookId, bookTitle, isOpen, onClose, on
     // Status mapping for UI
     const statusMap: Record<BookCopyStatus, { label: string; colorClass: string }> = {
         AVAILABLE: { label: textUI.STATUS_AVAILABLE, colorClass: "bg-info-50 text-info-600 border-info-100" },
+        ON_HOLD: { label: textUI.STATUS_ON_HOLD, colorClass: "bg-tertiary-50 text-tertiary-600 border-tertiary-100" },
         BORROWED: { label: textUI.STATUS_BORROWED, colorClass: "bg-surface-container-high text-on-surface-variant border-outline" },
-        LOST: { label: textUI.STATUS_LOST, colorClass: "bg-error-50 text-error-600 border-error-100" },
+        RESERVED: { label: textUI.STATUS_RESERVED, colorClass: "bg-primary-50 text-primary-700 border-primary-100" },
         DAMAGED: { label: textUI.STATUS_DAMAGED, colorClass: "bg-warning-50 text-warning-700 border-warning-200" },
-        MAINTENANCE: { label: textUI.STATUS_MAINTENANCE, colorClass: "bg-tertiary-50 text-tertiary-600 border-tertiary-100" },
+        LOST: { label: textUI.STATUS_LOST, colorClass: "bg-error-50 text-error-600 border-error-100" },
     };
 
     useEffect(() => {
@@ -92,6 +94,35 @@ export default function BookCopiesModal({ bookId, bookTitle, isOpen, onClose, on
         }
     };
 
+    // In nhãn QR: mỗi nhãn gồm mã QR (nội dung = barcode của bản sao, mức sửa lỗi H) và mã in bên dưới
+    const handlePrintLabels = (targets: BookCopy[]) => {
+        if (targets.length === 0) return;
+        const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+        const labels = targets
+            .map((copy) => {
+                const svg = document.getElementById(`copy-qr-${copy.id}`)?.outerHTML ?? "";
+                return `<div class="label">${svg}<div class="code">${escapeHtml(copy.barcode)}</div><div class="title">${escapeHtml(bookTitle)}</div></div>`;
+            })
+            .join("");
+        const win = window.open("", "_blank", "width=800,height=600");
+        if (!win) {
+            toast.error(textUI.PRINT_BLOCKED);
+            return;
+        }
+        win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${textUI.PRINT_WINDOW_TITLE}</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 8mm; }
+  .sheet { display: flex; flex-wrap: wrap; gap: 4mm; }
+  .label { width: 40mm; border: 1px dashed #999; padding: 3mm; text-align: center; page-break-inside: avoid; }
+  .label svg { width: 32mm; height: 32mm; }
+  .code { font-family: monospace; font-weight: bold; font-size: 11pt; margin-top: 1mm; }
+  .title { font-size: 7pt; color: #333; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style></head><body><div class="sheet">${labels}</div></body></html>`);
+        win.document.close();
+        win.focus();
+        win.print();
+    };
+
     if (!isOpen) return null;
 
     return (
@@ -119,6 +150,14 @@ export default function BookCopiesModal({ bookId, bookTitle, isOpen, onClose, on
                         {textUI.TOTAL} <span className="font-bold text-on-surface">{copies.length}</span> {textUI.COPIES_UNIT}
                     </div>
                     <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => handlePrintLabels(copies)}
+                            disabled={loading || copies.length === 0}
+                            className="focus-ring flex items-center gap-2 rounded-lg border border-primary-700 px-4 py-2 text-[14px] font-semibold text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-50"
+                        >
+                            <Printer size={16} />
+                            {textUI.PRINT_ALL_QR}
+                        </button>
                         <input
                             type="number"
                             min="1"
@@ -161,6 +200,7 @@ export default function BookCopiesModal({ bookId, bookTitle, isOpen, onClose, on
                             <table className="w-full text-left text-[14px]">
                                 <thead className="border-b border-surface-container-high bg-surface/50 font-label-caps text-[12px] uppercase tracking-wider text-on-surface-variant">
                                     <tr>
+                                        <th className="px-6 py-3 font-medium">{textUI.COL_QR}</th>
                                         <th className="px-6 py-3 font-medium">{textUI.COL_BARCODE}</th>
                                         <th className="px-6 py-3 font-medium">{textUI.COL_STATUS}</th>
                                         <th className="px-6 py-3 font-medium">{textUI.COL_CONDITION_NOTE}</th>
@@ -170,25 +210,38 @@ export default function BookCopiesModal({ bookId, bookTitle, isOpen, onClose, on
                                 <tbody className="divide-y divide-surface-container-high text-on-surface">
                                     {copies.map((copy) => (
                                         <tr key={copy.id} className="transition-colors hover:bg-surface/30">
+                                            <td className="px-6 py-2">
+                                                <QRCodeSVG id={`copy-qr-${copy.id}`} value={copy.barcode} size={48} level="H" includeMargin={false} />
+                                            </td>
                                             <td className="px-6 py-3 font-mono font-medium text-ink-900">{copy.barcode}</td>
                                             <td className="px-6 py-3">
                                                 <select
                                                     value={copy.status}
                                                     onChange={(e) => handleStatusChange(copy.id, e.target.value as BookCopyStatus)}
-                                                    disabled={loading}
-                                                    className={`cursor-pointer appearance-none rounded-full border px-3 py-1 text-[12px] font-medium outline-none focus:ring-2 focus:ring-primary-500/20 disabled:opacity-50 ${statusMap[copy.status].colorClass}`}
+                                                    disabled={loading || !MANUAL_BOOK_COPY_STATUSES.includes(copy.status)}
+                                                    className={`cursor-pointer appearance-none rounded-full border px-3 py-1 text-[12px] font-medium outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-default disabled:opacity-80 ${statusMap[copy.status]?.colorClass ?? ""}`}
                                                 >
-                                                    {Object.entries(statusMap).map(([val, { label }]) => (
-                                                        <option key={val} value={val}>
-                                                            {label}
-                                                        </option>
-                                                    ))}
+                                                    {(Object.entries(statusMap) as [BookCopyStatus, { label: string }][])
+                                                        .filter(([val]) => val === copy.status || MANUAL_BOOK_COPY_STATUSES.includes(val))
+                                                        .map(([val, { label }]) => (
+                                                            <option key={val} value={val}>
+                                                                {label}
+                                                            </option>
+                                                        ))}
                                                 </select>
                                             </td>
                                             <td className="px-6 py-3 text-[13px] text-on-surface-variant">
                                                 {copy.conditionNote || <span className="italic text-outline">{textUI.NO_NOTE}</span>}
                                             </td>
                                             <td className="px-6 py-3 text-right">
+                                                <button
+                                                    onClick={() => handlePrintLabels([copy])}
+                                                    disabled={loading}
+                                                    className="mr-1 rounded p-1.5 text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-50"
+                                                    title={textUI.TOOLTIP_PRINT_QR}
+                                                >
+                                                    <Printer size={16} />
+                                                </button>
                                                 <button
                                                     onClick={() => handleDeleteCopy(copy.id)}
                                                     disabled={loading}
