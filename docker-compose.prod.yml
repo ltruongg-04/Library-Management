@@ -34,6 +34,9 @@ services:
       --max-connections=60
       --character-set-server=utf8mb4
       --collation-server=utf8mb4_unicode_ci
+    # Chỉ nghe trên localhost của VPS (không ra internet); quản lý từ máy cá nhân qua SSH tunnel
+    ports:
+      - "127.0.0.1:3306:3306"
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
