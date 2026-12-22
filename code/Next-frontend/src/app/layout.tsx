@@ -1,30 +1,32 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import { UI_TEXT } from "@/constants/ui-text";
 import { Providers } from "@/providers/Providers";
 import "../index.css";
 
-const fraunces = Fraunces({
-    subsets: ["latin"],
+// Font chạy cục bộ (subset latin) để build Docker không phụ thuộc mạng tới Google Fonts
+const fraunces = localFont({
+    src: [
+        { path: "./fonts/Fraunces-latin.woff2", weight: "400 700", style: "normal" },
+        { path: "./fonts/Fraunces-Italic-latin.woff2", weight: "400 700", style: "italic" },
+    ],
     variable: "--font-fraunces",
-    weight: ["400", "500", "600", "700"],
-    style: ["normal", "italic"],
     display: "swap",
 });
 
-const inter = Inter({
-    subsets: ["latin"],
+const inter = localFont({
+    src: "./fonts/Inter-latin.woff2",
+    weight: "400 700",
     variable: "--font-inter",
-    weight: ["400", "500", "600", "700"],
     display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-    subsets: ["latin"],
+const jetbrainsMono = localFont({
+    src: "./fonts/JetBrainsMono-latin.woff2",
+    weight: "400 600",
     variable: "--font-jetbrains",
-    weight: ["400", "500", "600"],
     display: "swap",
 });
 
