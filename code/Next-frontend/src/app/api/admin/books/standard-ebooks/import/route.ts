@@ -34,7 +34,7 @@ export async function POST(request: Request) {
         const scriptPath = path.join(process.cwd(), "scripts", "convert_standard_ebook.py");
 
         // 2. Run conversion script to extract Web Reader package
-        const { stdout } = await execFileAsync("python", [scriptPath, "--url", url.trim(), "--out-json", tempJsonPath], {
+        const { stdout } = await execFileAsync(process.env.PYTHON_BIN || "python", [scriptPath, "--url", url.trim(), "--out-json", tempJsonPath], {
             timeout: 90000,
             encoding: "utf-8",
         });
