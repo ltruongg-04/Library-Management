@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 
     try {
         const scriptPath = path.join(process.cwd(), "scripts", "convert_standard_ebook.py");
-        const { stdout } = await execFileAsync("python", [scriptPath, "--url", url.trim(), "--preview-only"], {
+        const { stdout } = await execFileAsync(process.env.PYTHON_BIN || "python", [scriptPath, "--url", url.trim(), "--preview-only"], {
             timeout: 20000,
             encoding: "utf-8",
         });

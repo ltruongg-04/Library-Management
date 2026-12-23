@@ -38,6 +38,11 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 
+# Chức năng nhập sách từ Standard Ebooks gọi script Python (chỉ dùng thư viện chuẩn)
+RUN apk add --no-cache python3
+ENV PYTHON_BIN=python3
+COPY --from=builder /app/scripts ./scripts
+
 EXPOSE 3000
 
 ENV PORT 3000

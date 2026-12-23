@@ -168,10 +168,24 @@ def fetch_metadata(page_url: str):
         "wordCount": words,
     }
 
+def download_epub_bytes(epub_url: str, timeout: int = 45) -> bytes:
+    # Standard Ebooks trả về trang "Your Download Has Started!" trước, file thật nằm ở link có download-token trong thẻ meta refresh
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    url = epub_url
+    for _ in range(3):
+        data = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout).read()
+        if data[:2] == b"PK":
+            return data
+        m = re.search(r'http-equiv="refresh"\s+content="\d+;\s*url=([^"]+)"', data.decode("utf-8", errors="ignore"), re.IGNORECASE)
+        if not m:
+            break
+        url = urllib.parse.urljoin(url, m.group(1).replace("&amp;", "&"))
+        normalize_url(url)
+    raise Exception("Standard Ebooks không trả về tệp EPUB hợp lệ")
+
 def extract_web_reader_package(epub_source, output_json_path=None):
     if isinstance(epub_source, str) and epub_source.startswith("http"):
-        req = urllib.request.Request(epub_source, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        epub_bytes = urllib.request.urlopen(req, timeout=45).read()
+        epub_bytes = download_epub_bytes(epub_source, timeout=45)
         z = zipfile.ZipFile(io.BytesIO(epub_bytes))
     elif isinstance(epub_source, str) and os.path.isfile(epub_source):
         z = zipfile.ZipFile(epub_source)
@@ -338,8 +352,7 @@ def convert_epub_to_pdf(epub_url: str, output_pdf_path: str):
     if not browser_exe:
         raise Exception("Không tìm thấy trình duyệt Edge hoặc Chrome để xuất PDF")
 
-    req = urllib.request.Request(epub_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-    epub_bytes = urllib.request.urlopen(req, timeout=40).read()
+    epub_bytes = download_epub_bytes(epub_url, timeout=40)
 
     temp_dir = tempfile.mkdtemp(prefix="se_epub_")
     try:

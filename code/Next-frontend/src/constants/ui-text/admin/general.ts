@@ -139,6 +139,9 @@ export const ADMIN = {
             EXISTING_BOOK_TYPE_ISBN: "mã ISBN",
             MANAGE_COPIES_BTN: "Mở quản lý Bản sao",
             DUPLICATE_ERROR_MSG: "Sách bị trùng Tiêu đề hoặc Mã ISBN. Vui lòng sửa lại thông tin hoặc thêm bản sao.",
+            EBOOK_FILE_REQUIRED: "Bạn đã chọn tải tệp sách mềm nhưng chưa chọn tệp.",
+            EBOOK_MATCH_REQUIRED: "Bạn đã chọn nhập từ Standard Ebooks nhưng chưa chọn cuốn sách khớp.",
+            EBOOK_SETUP_FAILED: "Đã thêm sách nhưng chưa tạo được sách mềm. Hãy thêm lại trong Quản lý sách mềm. Lý do: ",
         },
         EDIT_BOOK: {
             TITLE: "Chỉnh sửa sách",

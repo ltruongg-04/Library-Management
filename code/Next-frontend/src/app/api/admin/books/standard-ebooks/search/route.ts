@@ -28,7 +28,7 @@ export async function GET(request: Request) {
             args.push("--author", author.trim());
         }
 
-        const { stdout } = await execFileAsync("python", args, {
+        const { stdout } = await execFileAsync(process.env.PYTHON_BIN || "python", args, {
             timeout: 15000,
             encoding: "utf-8",
         });

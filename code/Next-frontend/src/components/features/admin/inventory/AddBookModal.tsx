@@ -5,6 +5,7 @@ import { BookOpen, ExternalLink, FileUp, Globe, Loader2, Save, Search, Sparkles,
 import { getSession } from "next-auth/react";
 import Image from "next/image";
 import CreatableSelect from "react-select/creatable";
+import { toast } from "sonner";
 import { UI_TEXT } from "@/constants/ui-text";
 import { ADMIN } from "@/constants/ui-text/admin";
 import { API_ERRORS } from "@/constants/ui-text/shared/api";
@@ -215,6 +216,16 @@ export default function AddBookModal({ isOpen, onClose, onSuccess, initialData, 
             return;
         }
 
+        // Chặn trước khi tạo sách, tránh tạo đầu sách rồi mới phát hiện thiếu dữ liệu sách mềm
+        if (enableEbook && ebookMode === "upload" && !ebookFile) {
+            setError(textUI.EBOOK_FILE_REQUIRED);
+            return;
+        }
+        if (enableEbook && ebookMode === "matched" && !matchedEbook) {
+            setError(textUI.EBOOK_MATCH_REQUIRED);
+            return;
+        }
+
         try {
             setSaving(true);
             setError(null);
@@ -287,8 +298,10 @@ export default function AddBookModal({ isOpen, onClose, onSuccess, initialData, 
                             minMembershipTierId: ebookMinTierId !== "none" ? Number(ebookMinTierId) : undefined,
                         });
                     }
-                } catch (ebookErr) {
-                    console.error("Failed to setup ebook for new book:", ebookErr);
+                } catch (ebookErr: any) {
+                    // Sách đã được tạo, chỉ bước sách mềm lỗi: báo rõ để thủ thư thêm lại thay vì im lặng
+                    const reason = ebookErr?.response?.data?.message || ebookErr?.message || textUI.ERROR;
+                    toast.error(textUI.EBOOK_SETUP_FAILED + reason);
                 }
             }
 
