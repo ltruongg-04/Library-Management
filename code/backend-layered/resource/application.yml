@@ -61,6 +61,9 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     expiration: 900000
+  auth:
+    # false: bỏ bước kích hoạt qua email (dùng khi demo chưa có domain gửi mail)
+    require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
   security:
     # Số reverse proxy tin cậy đứng trước backend (Caddy, Cloud Run: 1). 0: bỏ qua X-Forwarded-For
     trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:0}
@@ -85,4 +88,4 @@ minio:
   bucket-name: ${MINIO_BUCKET_NAME}
 
 recaptcha:
-  secret-key: ${RECAPTCHA_SECRET_KEY}
+  secret-key: ${RECAPTCHA_SECRET_KEY:}

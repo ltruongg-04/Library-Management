@@ -70,11 +70,10 @@ public class AdminUserServiceImpl implements AdminUserService {
                 if (user.getRole() != newRole) {
                     // Changing to Librarian
                     if (newRole == UserEntity.Role.LIBRARIAN) {
-                        // Delete Customer if exists
-                        customerRepository.findByUserId(user.getId()).ifPresent(customerRepository::delete);
-                        
-                        // Create Assistant if not exists
-                        if (assistantRepository.findByUserId(user.getId()).isEmpty()) {
+                        // Keep the Customer record: borrow orders, fines and reservations reference it.
+                        // Create the Assistant profile, or reactivate a previous one.
+                        var existing = assistantRepository.findByUserId(user.getId());
+                        if (existing.isEmpty()) {
                             library.entity.AssistantEntity assistant = library.entity.AssistantEntity.builder()
                                     .user(user)
                                     .employeeCode("NV-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase())
@@ -82,13 +81,19 @@ public class AdminUserServiceImpl implements AdminUserService {
                                     .status(library.entity.AssistantEntity.Status.ACTIVE)
                                     .build();
                             assistantRepository.save(assistant);
+                        } else {
+                            existing.get().setStatus(library.entity.AssistantEntity.Status.ACTIVE);
+                            assistantRepository.save(existing.get());
                         }
-                    } 
+                    }
                     // Changing to Customer
                     else if (newRole == UserEntity.Role.CUSTOMER || newRole == UserEntity.Role.USER) {
-                        // Delete Assistant if exists
-                        assistantRepository.findByUserId(user.getId()).ifPresent(assistantRepository::delete);
-                        
+                        // Keep the Assistant record (processed returns/fines reference it); just deactivate it.
+                        assistantRepository.findByUserId(user.getId()).ifPresent(a -> {
+                            a.setStatus(library.entity.AssistantEntity.Status.INACTIVE);
+                            assistantRepository.save(a);
+                        });
+
                         // Create Customer if not exists
                         if (customerRepository.findByUserId(user.getId()).isEmpty()) {
                             library.entity.CustomerEntity customer = library.entity.CustomerEntity.builder()

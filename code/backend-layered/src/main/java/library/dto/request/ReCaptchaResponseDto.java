@@ -9,4 +9,7 @@ public class ReCaptchaResponseDto {
     private String hostname;
     private Double score;
     private String action;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("error-codes")
+    private java.util.List<String> errorCodes;
 }

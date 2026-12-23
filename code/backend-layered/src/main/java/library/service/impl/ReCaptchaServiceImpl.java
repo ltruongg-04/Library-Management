@@ -30,6 +30,11 @@ public class ReCaptchaServiceImpl implements ReCaptchaService {
             return false;
         }
 
+        if (secretKey == null || secretKey.isBlank()) {
+            log.error("recaptcha.secret-key is empty: set RECAPTCHA_SECRET_KEY for the backend process");
+            return false;
+        }
+
         try {
             MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
             body.add("secret", secretKey);

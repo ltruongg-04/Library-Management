@@ -21,4 +21,5 @@ public class RegisterResponse {
     private String token;
     private String refreshToken;
     private LocalDateTime createdAt;
+    private boolean emailVerificationRequired;
 }

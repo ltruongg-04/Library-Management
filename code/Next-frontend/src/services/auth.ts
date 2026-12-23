@@ -13,6 +13,7 @@ interface RegisterResponseData {
     role: string;
     token: string | null;
     createdAt: string;
+    emailVerificationRequired?: boolean;
 }
 
 // 📝 Request types

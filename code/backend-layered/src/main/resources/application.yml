@@ -90,4 +90,4 @@ minio:
   bucket-name: ${MINIO_BUCKET_NAME}
 
 recaptcha:
-  secret-key: ${RECAPTCHA_SECRET_KEY}
+  secret-key: ${RECAPTCHA_SECRET_KEY:}
