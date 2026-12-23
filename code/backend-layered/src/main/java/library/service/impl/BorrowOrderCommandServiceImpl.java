@@ -283,8 +283,7 @@ public class BorrowOrderCommandServiceImpl implements library.service.BorrowOrde
                 responseBuilder.paymentUrl(paymentUrl);
                 log.info("VNPay payment URL generated for orderCode={}", orderCode);
             } else {
-                payment.markSuccess();
-                paymentRepository.save(payment);
+                // Cọc bằng 0: createDepositPayment đã tạo giao dịch ở trạng thái Thành công, không cần chuyển trạng thái nữa
                 responseBuilder.paymentStatus(PaymentStatus.SUCCESS);
                 
                 // Auto-approve the order since payment is technically "completed"

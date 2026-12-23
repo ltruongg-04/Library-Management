@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Lock, Mail, Phone, User } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail, Phone, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -17,6 +17,8 @@ export default function RegisterForm() {
 
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const {
         register,
@@ -41,7 +43,7 @@ export default function RegisterForm() {
         setErrorMessage("");
 
         try {
-            await authService.register({
+            const registered = await authService.register({
                 fullName: data.fullName.trim(),
                 email: data.email.trim().toLowerCase(),
                 password: data.password,
@@ -49,7 +51,7 @@ export default function RegisterForm() {
             });
 
             reset();
-            router.replace("/login?registered=true");
+            router.replace(registered.emailVerificationRequired === false ? "/login?registered=instant" : "/login?registered=true");
         } catch (error) {
             const message = error instanceof Error ? error.message : UI_TEXT.AUTH.REGISTER.ERROR_MSG;
 
@@ -112,9 +114,18 @@ export default function RegisterForm() {
             <BaseInput
                 label={UI_TEXT.AUTH.REGISTER.PASSWORD_LABEL}
                 placeholder={UI_TEXT.AUTH.REGISTER.PASSWORD_PLACEHOLDER}
-                type="password"
+                type={showPassword ? "text" : "password"}
                 error={errors.password?.message}
                 leadingIcon={<Lock size={16} strokeWidth={1.5} />}
+                trailingIcon={
+                    <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="text-on-surface-variant transition-colors hover:text-primary-500"
+                    >
+                        {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+                    </button>
+                }
                 {...register("password", {
                     onChange: () => errorMessage && setErrorMessage(""),
                 })}
@@ -124,9 +135,18 @@ export default function RegisterForm() {
             <BaseInput
                 label={UI_TEXT.AUTH.REGISTER.CONFIRM_PASSWORD_LABEL}
                 placeholder={UI_TEXT.AUTH.REGISTER.CONFIRM_PASSWORD_PLACEHOLDER}
-                type="password"
+                type={showConfirmPassword ? "text" : "password"}
                 error={errors.confirmPassword?.message}
                 leadingIcon={<Lock size={16} strokeWidth={1.5} />}
+                trailingIcon={
+                    <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="text-on-surface-variant transition-colors hover:text-primary-500"
+                    >
+                        {showConfirmPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+                    </button>
+                }
                 {...register("confirmPassword", {
                     onChange: () => errorMessage && setErrorMessage(""),
                 })}
@@ -135,7 +155,6 @@ export default function RegisterForm() {
             {/* Submit */}
             <BaseButton type="submit" isLoading={isLoading} disabled={isLoading || !isValid}>
                 <span>{isLoading ? UI_TEXT.AUTH.REGISTER.LOADING_BTN : UI_TEXT.AUTH.REGISTER.SUBMIT_BTN}</span>
-                <ArrowRight size={18} strokeWidth={1.5} aria-hidden="true" />
             </BaseButton>
 
             {/* Login link */}

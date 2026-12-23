@@ -48,6 +48,10 @@ public class AuthServiceImpl implements AuthService {
     @Value("${GOOGLE_CLIENT_ID:${app.google.client-id:}}")
     private String googleClientId;
 
+    // Tắt khi demo chưa có domain gửi mail: đăng ký xong dùng được ngay, không phát sinh email kích hoạt
+    @Value("${app.auth.require-email-verification:true}")
+    private boolean requireEmailVerification;
+
     private GoogleIdTokenVerifier tokenVerifier;
 
     private final UserRepository userRepository;
@@ -78,9 +82,9 @@ public class AuthServiceImpl implements AuthService {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .phone(request.getPhone())
                 .role(UserEntity.Role.CUSTOMER)
-                .active(false)
+                .active(!requireEmailVerification)
                 .build();
-        issueActivationToken(user);
+        applyVerificationPolicy(user);
 
         UserEntity savedUser = userRepository.save(user);
 
@@ -93,10 +97,14 @@ public class AuthServiceImpl implements AuthService {
                 .build();
         customerRepository.save(customer);
 
-        emailService.sendAccountActivationEmail(savedUser.getEmail(), savedUser.getFullName(), savedUser.getActivationToken());
-        systemLogService.logAction(savedUser, "Đăng ký tài khoản", "Người dùng " + savedUser.getEmail() + " đã đăng ký tài khoản mới, chờ kích hoạt email.");
+        if (requireEmailVerification) {
+            emailService.sendAccountActivationEmail(savedUser.getEmail(), savedUser.getFullName(), savedUser.getActivationToken());
+        }
+        systemLogService.logAction(savedUser, "Đăng ký tài khoản", requireEmailVerification
+                ? "Người dùng " + savedUser.getEmail() + " đã đăng ký tài khoản mới, chờ kích hoạt email."
+                : "Người dùng " + savedUser.getEmail() + " đã đăng ký tài khoản mới (không yêu cầu xác thực email).");
 
-        return userMapper.toRegisterResponse(savedUser, null, null);
+        return toRegisterResponse(savedUser);
     }
 
     /**
@@ -107,14 +115,33 @@ public class AuthServiceImpl implements AuthService {
         user.setFullName(request.getFullName());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setPhone(request.getPhone());
-        issueActivationToken(user);
+        applyVerificationPolicy(user);
         userRepository.save(user);
         resetCustomerProfile(user, request.getFullName(), request.getPhone() != null ? request.getPhone() : NO_PHONE);
 
-        emailService.sendAccountActivationEmail(user.getEmail(), user.getFullName(), user.getActivationToken());
+        if (requireEmailVerification) {
+            emailService.sendAccountActivationEmail(user.getEmail(), user.getFullName(), user.getActivationToken());
+        }
         systemLogService.logAction(user, "Đăng ký tài khoản", "Đăng ký lại tài khoản chờ kích hoạt: " + user.getEmail());
 
-        return userMapper.toRegisterResponse(user, null, null);
+        return toRegisterResponse(user);
+    }
+
+    private RegisterResponse toRegisterResponse(UserEntity user) {
+        RegisterResponse response = userMapper.toRegisterResponse(user, null, null);
+        response.setEmailVerificationRequired(requireEmailVerification);
+        return response;
+    }
+
+    /** Bật xác thực: cấp token chờ kích hoạt. Tắt: kích hoạt ngay và bỏ token còn sót từ lần đăng ký trước. */
+    private void applyVerificationPolicy(UserEntity user) {
+        if (requireEmailVerification) {
+            issueActivationToken(user);
+            return;
+        }
+        user.setActive(true);
+        user.setActivationToken(null);
+        user.setActivationTokenExpiresAt(null);
     }
 
     /**
