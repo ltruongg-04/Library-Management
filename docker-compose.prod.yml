@@ -121,6 +121,8 @@ services:
       context: ./code/Next-frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
+        # Rewrite /api/* được chốt lúc build: trỏ thẳng vào service backend trong mạng Docker.
+        BACKEND_INTERNAL_URL: http://backend:8080
         # Site key (khóa công khai) của reCAPTCHA, khác với RECAPTCHA_SECRET_KEY. Thiếu key này thì trang dùng key
         # thử nghiệm của Google và máy chủ từ chối mọi yêu cầu mượn của khách vãng lai ("Mã CAPTCHA không hợp lệ").
         NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:?Set RECAPTCHA_SITE_KEY in .env (reCAPTCHA site key, not the secret key)}
